@@ -1,0 +1,7 @@
+/docs
+.env
+.env.*
+!.env.example
+lis/lis
+*.log
+coverage.out
