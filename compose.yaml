@@ -1,0 +1,26 @@
+services:
+  lis-postgres:
+    image: postgres:15.10-alpine
+    environment:
+      POSTGRES_DB: lis
+      POSTGRES_USER: lis
+      POSTGRES_PASSWORD: ${LIS_DB_PASSWORD:?Set LIS_DB_PASSWORD in .env}
+    volumes:
+      - lis-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lis -d lis"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  lis:
+    build: ./lis
+    environment:
+      LIS_HTTP_ADDR: 0.0.0.0:8080
+      LIS_DB_DSN: "host=lis-postgres port=5432 user=lis dbname=lis password=${LIS_DB_PASSWORD:?Set LIS_DB_PASSWORD in .env} sslmode=disable"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      lis-postgres:
+        condition: service_healthy
+volumes:
+  lis-postgres-data:

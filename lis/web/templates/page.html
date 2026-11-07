@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} — LIS</title>
+<style>
+body{margin:0;background:#f3f6fa;color:#172b40;font:17px/1.6 system-ui,sans-serif}header,main{max-width:960px;margin:auto;padding:24px}header{display:flex;gap:32px;align-items:center;flex-wrap:wrap}nav{display:flex;gap:24px;flex-wrap:wrap}a{color:#175a91;text-underline-offset:5px}article{background:white;border:1px solid #d7e1ea;border-radius:12px;padding:32px}h1{margin-top:0;line-height:1.25}.notice{color:#4b5f73;font-size:15px}.status{font-weight:600}
+</style>
+</head>
+<body>
+<header><strong>LIS · Лаборатория</strong><nav aria-label="Основная навигация"><a href="/connection">Подключение</a><a href="/requests">Назначения</a><a href="/history">История</a></nav></header>
+<main><article><h1>{{.Title}}</h1><p class="status">{{.Message}}</p><p>{{.Detail}}</p></article><p class="notice">Учебный режим: единицы измерения не используются</p></main>
+</body>
+</html>
