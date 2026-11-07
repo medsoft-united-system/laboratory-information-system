@@ -14,6 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"laboratory-information-system/lis/internal/httpui"
 	"laboratory-information-system/lis/internal/infrastructure/db"
+	"laboratory-information-system/lis/internal/infrastructure/hisauth"
+	"laboratory-information-system/lis/internal/infrastructure/secrets"
+	"laboratory-information-system/lis/internal/integration"
 	"laboratory-information-system/lis/migrations"
 )
 
@@ -42,12 +45,28 @@ func run() error {
 		return err
 	}
 	defer store.Close()
+	cipher, err := secrets.Load(cfg.masterKeyFile)
+	if err != nil {
+		return err
+	}
+	var ca []byte
+	if cfg.caFile != "" {
+		ca, err = os.ReadFile(cfg.caFile)
+		if err != nil {
+			return errors.New("cannot read public HIS CA certificate")
+		}
+	}
+	auth, err := hisauth.New(ca)
+	if err != nil {
+		return err
+	}
+	connections := integration.NewService(store.Connections(), cipher, auth)
 	server := &http.Server{
 		Addr:              cfg.address,
-		Handler:           httpui.NewHandler(store),
+		Handler:           httpui.NewHandler(store, connections),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}

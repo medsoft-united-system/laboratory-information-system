@@ -3,14 +3,16 @@ package main
 import "errors"
 
 type config struct {
-	dsn       string
-	address   string
-	migration string
+	dsn           string
+	address       string
+	migration     string
+	masterKeyFile string
+	caFile        string
 }
 
 // loadConfig validates configuration before any network or database operations.
 func loadConfig(getenv func(string) string, args []string) (config, error) {
-	cfg := config{dsn: getenv("LIS_DB_DSN"), address: getenv("LIS_HTTP_ADDR")}
+	cfg := config{dsn: getenv("LIS_DB_DSN"), address: getenv("LIS_HTTP_ADDR"), masterKeyFile: getenv("LIS_MASTER_KEY_FILE"), caFile: getenv("LIS_HIS_CA_FILE")}
 	if cfg.dsn == "" {
 		return config{}, errors.New("LIS_DB_DSN is required")
 	}

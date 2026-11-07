@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 
+	"laboratory-information-system/lis/internal/integration"
 	"laboratory-information-system/lis/web"
 )
 
@@ -14,6 +15,7 @@ type page struct {
 	Title   string
 	Message string
 	Detail  string
+	Form    *connectionForm
 }
 
 // Storage supplies local data; no operation depends on HIS availability.
@@ -24,20 +26,21 @@ type Storage interface {
 }
 
 type handler struct {
-	store    Storage
-	template *template.Template
+	store       Storage
+	template    *template.Template
+	integration *integration.Service
 }
 
 // NewHandler registers pages with instance-local dependencies.
-func NewHandler(store Storage) http.Handler {
-	h := handler{store: store, template: template.Must(web.PageTemplate())}
+func NewHandler(store Storage, service *integration.Service) http.Handler {
+	h := handler{store: store, template: template.Must(web.PageTemplate()), integration: service}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/connection", http.StatusSeeOther) })
 	h.registerHealth(mux)
 	h.registerConnection(mux)
 	h.registerRequests(mux)
 	h.registerHistory(mux)
-	return mux
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 func (h handler) render(w http.ResponseWriter, content page) {

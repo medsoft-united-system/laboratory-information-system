@@ -88,7 +88,7 @@ func TestMigrationRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Simulate the version ledger used by the original PR, keeping real data.
-	if _, err = conn.Exec(ctx, "DROP TABLE goose_db_version; CREATE TABLE schema_migrations(version integer PRIMARY KEY); INSERT INTO schema_migrations VALUES(1)"); err != nil {
+	if _, err = conn.Exec(ctx, "ALTER TABLE integration_connections DROP COLUMN is_current; DROP TABLE goose_db_version; CREATE TABLE schema_migrations(version integer PRIMARY KEY); INSERT INTO schema_migrations VALUES(1)"); err != nil {
 		t.Fatal(err)
 	}
 	if err = Apply(ctx, migrationDB, false); err != nil {
@@ -137,7 +137,7 @@ func TestMigrationRejectsInvalidLegacyState(t *testing.T) {
 			if err := Apply(ctx, migrationDB, false); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := conn.Exec(ctx, "DROP TABLE goose_db_version; CREATE TABLE schema_migrations(version integer PRIMARY KEY); INSERT INTO schema_migrations VALUES(1)"); err != nil {
+			if _, err := conn.Exec(ctx, "ALTER TABLE integration_connections DROP COLUMN is_current; DROP TABLE goose_db_version; CREATE TABLE schema_migrations(version integer PRIMARY KEY); INSERT INTO schema_migrations VALUES(1)"); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := conn.Exec(ctx, tc.prepare); err != nil {
