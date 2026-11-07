@@ -2,42 +2,64 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
-	"github.com/jackc/pgx/v5/pgconn"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
-func TestMigrationRoundTrip(t *testing.T) {
+func newMigrationTestDatabase(t *testing.T) (context.Context, *pgx.Conn, *sql.DB) {
+	t.Helper()
 	dsn := os.Getenv("LIS_TEST_DB_DSN")
 	if dsn == "" {
 		t.Skip("set LIS_TEST_DB_DSN to a dedicated test database")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(ctx)
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		conn.Close(cleanup)
+	})
 	// A private schema isolates the test from existing tables and concurrent runs.
 	schema := "lis_test_" + time.Now().Format("20060102150405.000000000")
 	quoted := pgx.Identifier{schema}.Sanitize()
 	if _, err = conn.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE")
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(cleanup, "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
+			t.Errorf("drop test schema: %v", err)
+		}
+	})
 	if _, err = conn.Exec(ctx, "SET search_path TO "+quoted); err != nil {
 		t.Fatal(err)
 	}
 	config := conn.Config().Copy()
 	config.RuntimeParams["search_path"] = quoted
 	migrationDB := stdlib.OpenDB(*config)
-	defer migrationDB.Close()
+	t.Cleanup(func() {
+		if err := migrationDB.Close(); err != nil {
+			t.Errorf("close migration database: %v", err)
+		}
+	})
+	return ctx, conn, migrationDB
+}
+
+func TestMigrationRoundTrip(t *testing.T) {
+	ctx, conn, migrationDB := newMigrationTestDatabase(t)
+	var err error
 	// Two independent providers may start against a database left at legacy down.
 	if _, err = conn.Exec(ctx, "CREATE TABLE schema_migrations(version integer PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
@@ -93,10 +115,45 @@ func TestMigrationRoundTrip(t *testing.T) {
 		})
 	}
 	var tables int
-	if err = conn.QueryRow(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=$1", schema).Scan(&tables); err != nil {
+	if err = conn.QueryRow(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema()").Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
 	if tables != 3 {
 		t.Fatalf("got %d tables, want settings, history, migrations only", tables)
+	}
+}
+
+func TestMigrationRejectsInvalidLegacyState(t *testing.T) {
+	for _, tc := range []struct {
+		name, prepare, versions string
+	}{
+		{"unknown version", "DELETE FROM schema_migrations; INSERT INTO schema_migrations VALUES(2)", "2"},
+		{"mixed versions", "INSERT INTO schema_migrations VALUES(2)", "1,2"},
+		{"missing settings", "DROP TABLE integration_connections CASCADE", "1"},
+		{"missing history", "DROP TABLE completed_analyses", "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, conn, migrationDB := newMigrationTestDatabase(t)
+			if err := Apply(ctx, migrationDB, false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.Exec(ctx, "DROP TABLE goose_db_version; CREATE TABLE schema_migrations(version integer PRIMARY KEY); INSERT INTO schema_migrations VALUES(1)"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.Exec(ctx, tc.prepare); err != nil {
+				t.Fatal(err)
+			}
+			if err := Apply(ctx, migrationDB, false); err == nil {
+				t.Fatal("invalid legacy state was accepted")
+			}
+			var versions string
+			if err := conn.QueryRow(ctx, "SELECT string_agg(version::text, ',' ORDER BY version) FROM schema_migrations").Scan(&versions); err != nil || versions != tc.versions {
+				t.Fatalf("legacy ledger changed: versions=%q err=%v", versions, err)
+			}
+			var adopted bool
+			if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM goose_db_version WHERE version_id=1 AND is_applied)").Scan(&adopted); err != nil || adopted {
+				t.Fatalf("invalid schema marked as migrated: adopted=%v err=%v", adopted, err)
+			}
+		})
 	}
 }

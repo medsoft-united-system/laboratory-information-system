@@ -4,12 +4,16 @@ DO $$
 BEGIN
     -- Adopt databases created by the first PR without recreating their tables.
     IF to_regclass('schema_migrations') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM schema_migrations WHERE version <> 1) THEN
+            RAISE EXCEPTION 'Unsupported legacy migration state';
+        END IF;
         IF EXISTS (SELECT 1 FROM schema_migrations WHERE version = 1) THEN
+            IF to_regclass('integration_connections') IS NULL
+                OR to_regclass('completed_analyses') IS NULL THEN
+                RAISE EXCEPTION 'Incomplete legacy LIS schema';
+            END IF;
             DROP TABLE schema_migrations;
             RETURN;
-        END IF;
-        IF EXISTS (SELECT 1 FROM schema_migrations) THEN
-            RAISE EXCEPTION 'Unsupported legacy migration state';
         END IF;
         -- The old runner left an empty ledger after an explicit down.
         DROP TABLE schema_migrations;
