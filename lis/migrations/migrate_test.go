@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 func TestMigrationRoundTrip(t *testing.T) {
@@ -33,8 +34,25 @@ func TestMigrationRoundTrip(t *testing.T) {
 	if _, err = conn.Exec(ctx, "SET search_path TO "+quoted); err != nil {
 		t.Fatal(err)
 	}
+	config := conn.Config().Copy()
+	config.RuntimeParams["search_path"] = quoted
+	migrationDB := stdlib.OpenDB(*config)
+	defer migrationDB.Close()
+	// Two independent providers may start against a database left at legacy down.
+	if _, err = conn.Exec(ctx, "CREATE TABLE schema_migrations(version integer PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { results <- Apply(ctx, migrationDB, false) }()
+	}
+	for i := 0; i < 2; i++ {
+		if err = <-results; err != nil {
+			t.Fatalf("concurrent startup: %v", err)
+		}
+	}
 	for _, down := range []bool{false, false, true, true, false} {
-		if err = Apply(ctx, conn, down); err != nil {
+		if err = Apply(ctx, migrationDB, down); err != nil {
 			t.Fatalf("down=%v: %v", down, err)
 		}
 	}
@@ -46,6 +64,21 @@ func TestMigrationRoundTrip(t *testing.T) {
 	observation := "44444444-4444-4444-8444-444444444444"
 	if _, err = conn.Exec(ctx, insert, "77777777-7777-4777-8777-777777777777", order, observation); err != nil {
 		t.Fatal(err)
+	}
+	// Simulate the version ledger used by the original PR, keeping real data.
+	if _, err = conn.Exec(ctx, "DROP TABLE goose_db_version; CREATE TABLE schema_migrations(version integer PRIMARY KEY); INSERT INTO schema_migrations VALUES(1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err = Apply(ctx, migrationDB, false); err != nil {
+		t.Fatalf("legacy upgrade: %v", err)
+	}
+	var retained int
+	if err = conn.QueryRow(ctx, "SELECT count(*) FROM completed_analyses").Scan(&retained); err != nil || retained != 1 {
+		t.Fatalf("upgrade lost history: count=%d err=%v", retained, err)
+	}
+	var legacy bool
+	if err = conn.QueryRow(ctx, "SELECT to_regclass('schema_migrations') IS NOT NULL").Scan(&legacy); err != nil || legacy {
+		t.Fatalf("legacy ledger still present: %v", err)
 	}
 	for _, tc := range []struct{ name, order, observation string }{
 		{"duplicate order", order, "88888888-8888-4888-8888-888888888888"},

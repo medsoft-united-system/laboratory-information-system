@@ -1,4 +1,4 @@
-/docs
+/docs/local/
 .env
 .env.*
 !.env.example

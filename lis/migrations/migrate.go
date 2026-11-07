@@ -3,49 +3,35 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
 	"embed"
-	"fmt"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 )
 
+// scripts contains immutable build assets. go:embed requires package scope;
+// all migration configuration and version state belong to the local provider.
+//
 //go:embed *.sql
 var scripts embed.FS
 
-// Apply serializes schema changes and applies each migration atomically.
-// Down is an explicit destructive developer operation, never run on startup.
-func Apply(ctx context.Context, conn *pgx.Conn, down bool) error {
-	tx, err := conn.Begin(ctx)
+// Apply uses a Goose provider with a PostgreSQL session lock. Each SQL migration
+// is transactional. Down remains an explicit destructive developer operation.
+func Apply(ctx context.Context, db *sql.DB, down bool) error {
+	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(732031001)"); err != nil {
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, scripts,
+		goose.WithSessionLocker(locker), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)"); err != nil {
-		return err
-	}
-	var applied bool
-	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=1)").Scan(&applied); err != nil {
-		return err
-	}
-	if applied == !down {
-		return tx.Commit(ctx)
-	}
-	name, update := "001_initial.up.sql", "INSERT INTO schema_migrations(version) VALUES(1)"
 	if down {
-		name, update = "001_initial.down.sql", "DELETE FROM schema_migrations WHERE version=1"
+		_, err = provider.DownTo(ctx, 0)
+	} else {
+		_, err = provider.Up(ctx)
 	}
-	script, err := scripts.ReadFile(name)
-	if err != nil {
-		return err
-	}
-	if _, err = tx.Exec(ctx, string(script)); err != nil {
-		return fmt.Errorf("migration %s: %w", name, err)
-	}
-	if _, err = tx.Exec(ctx, update); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return err
 }

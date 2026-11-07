@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"laboratory-information-system/lis/internal/httpui"
 	"laboratory-information-system/lis/internal/infrastructure/db"
 	"laboratory-information-system/lis/migrations"
@@ -24,44 +25,25 @@ func main() {
 }
 
 func run() error {
-	dsn := os.Getenv("LIS_DB_DSN")
-	if dsn == "" {
-		return errors.New("LIS_DB_DSN is required")
+	cfg, err := loadConfig(os.Getenv, os.Args[1:])
+	if err != nil {
+		return err
 	}
 	setup, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	conn, err := pgx.Connect(setup, dsn)
-	if err != nil {
-		return errors.New("cannot connect to LIS database")
+	if err = applyMigrations(setup, cfg); err != nil {
+		return err
 	}
-	if len(os.Args) > 1 {
-		if len(os.Args) != 3 || os.Args[1] != "migrate" || (os.Args[2] != "up" && os.Args[2] != "down") {
-			conn.Close(setup)
-			return errors.New("usage: lis [migrate up|down]")
-		}
-		err = migrations.Apply(setup, conn, os.Args[2] == "down")
-		conn.Close(setup)
-		if err != nil {
-			return errors.New("database migration failed")
-		}
+	if cfg.migration != "" {
 		return nil
 	}
-	err = migrations.Apply(setup, conn, false)
-	conn.Close(setup)
-	if err != nil {
-		return errors.New("database migration failed")
-	}
-	store, err := db.Open(setup, dsn)
+	store, err := db.Open(setup, cfg.dsn)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	address := os.Getenv("LIS_HTTP_ADDR")
-	if address == "" {
-		address = "127.0.0.1:8080"
-	}
 	server := &http.Server{
-		Addr:              address,
+		Addr:              cfg.address,
 		Handler:           httpui.NewHandler(store),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -73,7 +55,7 @@ func run() error {
 	defer stop()
 	stopped := make(chan error, 1)
 	go func() { stopped <- server.ListenAndServe() }()
-	slog.Info("LIS starting", "address", address)
+	slog.Info("LIS starting", "address", cfg.address)
 	select {
 	case err := <-stopped:
 		if errors.Is(err, http.ErrServerClosed) {
@@ -85,4 +67,20 @@ func run() error {
 		defer cancel()
 		return server.Shutdown(shutdown)
 	}
+}
+
+func applyMigrations(ctx context.Context, cfg config) error {
+	dbConfig, err := pgx.ParseConfig(cfg.dsn)
+	if err != nil {
+		return errors.New("invalid database configuration")
+	}
+	database := stdlib.OpenDB(*dbConfig)
+	defer database.Close()
+	if err = database.PingContext(ctx); err != nil {
+		return errors.New("cannot connect to LIS database")
+	}
+	if err = migrations.Apply(ctx, database, cfg.migration == "down"); err != nil {
+		return errors.New("database migration failed")
+	}
+	return nil
 }
