@@ -41,7 +41,7 @@ func TestConnectionFormCSRFAndSecretMasking(t *testing.T) {
 	cipher, _ := secrets.New(bytes.Repeat([]byte{1}, 32))
 	repo := &formRepo{}
 	service := integration.NewService(repo, cipher, formAuth{})
-	handler := NewHandler(fakeStorage{}, service)
+	handler := NewHandler(Dependencies{Store: fakeStorage{}, Connections: service})
 	get := httptest.NewRecorder()
 	handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/connection?checked=1", nil))
 	if strings.Contains(get.Body.String(), "успешна") {

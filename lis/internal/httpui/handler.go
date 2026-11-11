@@ -6,8 +6,10 @@ import (
 	"context"
 	"html/template"
 	"net/http"
+	"time"
 
 	"laboratory-information-system/lis/internal/integration"
+	"laboratory-information-system/lis/internal/requests"
 	"laboratory-information-system/lis/web"
 )
 
@@ -16,6 +18,8 @@ type page struct {
 	Message string
 	Detail  string
 	Form    *connectionForm
+	Queue   *queueView
+	Order   *orderView
 }
 
 // Storage supplies local data; no operation depends on HIS availability.
@@ -29,23 +33,37 @@ type handler struct {
 	store       Storage
 	template    *template.Template
 	integration *integration.Service
+	requests    *requests.Service
+	navigation  navigation
 }
 
-// NewHandler registers pages with instance-local dependencies.
-func NewHandler(store Storage, service *integration.Service) http.Handler {
-	h := handler{store: store, template: template.Must(web.PageTemplate()), integration: service}
+type Dependencies struct {
+	Store            Storage
+	Connections      *integration.Service
+	Requests         *requests.Service
+	NavigationCipher integration.Cipher
+}
+
+// NewHandler registers pages with explicit instance-local dependencies.
+func NewHandler(deps Dependencies) http.Handler {
+	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/connection", http.StatusSeeOther) })
 	h.registerHealth(mux)
 	h.registerConnection(mux)
 	h.registerRequests(mux)
+	h.registerRequestDetails(mux)
 	h.registerHistory(mux)
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 func (h handler) render(w http.ResponseWriter, content page) {
+	h.renderStatus(w, content, http.StatusOK)
+}
+
+func (h handler) renderStatus(w http.ResponseWriter, content page, status int) {
 	var body bytes.Buffer
-	if err := h.template.Execute(&body, content); err != nil {
+	if err := h.template.ExecuteTemplate(&body, "page.html", content); err != nil {
 		http.Error(w, "Не удалось отобразить страницу", http.StatusInternalServerError)
 		return
 	}
@@ -53,5 +71,6 @@ func (h handler) render(w http.ResponseWriter, content page) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	w.WriteHeader(status)
 	w.Write(body.Bytes())
 }

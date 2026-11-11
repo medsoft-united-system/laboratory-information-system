@@ -6,6 +6,7 @@
 <title>{{.Title}} — LIS</title>
 <style>
 body{margin:0;background:#f3f6fa;color:#172b40;font:17px/1.6 system-ui,sans-serif}header,main{max-width:960px;margin:auto;padding:24px}header{display:flex;gap:32px;align-items:center;flex-wrap:wrap}nav{display:flex;gap:24px;flex-wrap:wrap}a{color:#175a91;text-underline-offset:5px}article{background:white;border:1px solid #d7e1ea;border-radius:12px;padding:32px}h1{margin-top:0;line-height:1.25}.notice{color:#4b5f73;font-size:15px}.status{font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #d7e1ea;padding:12px 8px}caption{text-align:left;font-weight:600}.table-scroll{overflow-x:auto}.toolbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:20px 0}dt{font-weight:600;margin-top:16px}dd{margin-left:0;overflow-wrap:anywhere}.result{background:#eef6f4;padding:20px;border-radius:8px}.muted{color:#4b5f73;font-size:14px}.comment{white-space:pre-wrap}input,select,button{font:inherit;max-width:100%;box-sizing:border-box}button{cursor:pointer;padding:8px 14px}code{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -19,6 +20,6 @@ body{margin:0;background:#f3f6fa;color:#172b40;font:17px/1.6 system-ui,sans-seri
 <p><button type="submit">Сохранить настройки</button></p>
 </form>
 {{if .HasKey}}<form method="post" action="/connection/check"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button type="submit">Проверить подключение</button></form>{{end}}
-{{end}}{{end}}</article><p class="notice">Учебный режим: единицы измерения не используются</p></main>
+{{end}}{{end}}{{if .Queue}}{{template "queue" .Queue}}{{end}}{{if .Order}}{{template "order" .Order}}{{end}}</article><p class="notice">Учебный режим: единицы измерения не используются</p></main>
 </body>
 </html>

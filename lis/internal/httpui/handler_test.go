@@ -18,7 +18,7 @@ func TestPages(t *testing.T) {
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			NewHandler(nil, nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			NewHandler(Dependencies{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if response.Code != http.StatusOK {
 				t.Fatalf("status = %d", response.Code)
 			}
@@ -34,7 +34,7 @@ func TestPages(t *testing.T) {
 
 func TestRootRedirectsToConnection(t *testing.T) {
 	response := httptest.NewRecorder()
-	NewHandler(nil, nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	NewHandler(Dependencies{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/connection" {
 		t.Fatalf("unexpected redirect: %d %s", response.Code, response.Header().Get("Location"))
 	}
@@ -42,7 +42,7 @@ func TestRootRedirectsToConnection(t *testing.T) {
 
 func TestUnknownRoute(t *testing.T) {
 	response := httptest.NewRecorder()
-	NewHandler(nil, nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/unknown", nil))
+	NewHandler(Dependencies{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/unknown", nil))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d", response.Code)
 	}
@@ -51,7 +51,7 @@ func TestUnknownRoute(t *testing.T) {
 func TestPagesRejectPost(t *testing.T) {
 	for _, path := range []string{"/connection", "/requests", "/history"} {
 		response := httptest.NewRecorder()
-		NewHandler(nil, nil).ServeHTTP(response, httptest.NewRequest(http.MethodPost, path, nil))
+		NewHandler(Dependencies{}).ServeHTTP(response, httptest.NewRequest(http.MethodPost, path, nil))
 		if response.Code != http.StatusMethodNotAllowed {
 			t.Errorf("POST %s status = %d", path, response.Code)
 		}
@@ -64,7 +64,7 @@ func TestHealthWithoutDatabase(t *testing.T) {
 		status int
 	}{{"/health/live", http.StatusNoContent}, {"/health/ready", http.StatusServiceUnavailable}} {
 		response := httptest.NewRecorder()
-		NewHandler(nil, nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		NewHandler(Dependencies{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
 		if response.Code != tc.status {
 			t.Errorf("%s status=%d want=%d", tc.path, response.Code, tc.status)
 		}
@@ -97,7 +97,7 @@ func TestDatabaseStates(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			NewHandler(tc.store, nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			NewHandler(Dependencies{Store: tc.store}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if response.Code != tc.status || !strings.Contains(response.Body.String(), tc.want) {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}
@@ -109,7 +109,7 @@ func TestDatabaseStates(t *testing.T) {
 }
 
 func TestConcurrentPages(t *testing.T) {
-	handler := NewHandler(fakeStorage{configured: true, count: 1}, nil)
+	handler := NewHandler(Dependencies{Store: fakeStorage{configured: true, count: 1}})
 	var group sync.WaitGroup
 	for i := 0; i < 30; i++ {
 		group.Add(1)

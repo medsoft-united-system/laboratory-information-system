@@ -14,9 +14,12 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"laboratory-information-system/lis/internal/httpui"
 	"laboratory-information-system/lis/internal/infrastructure/db"
+	"laboratory-information-system/lis/internal/infrastructure/fhir"
 	"laboratory-information-system/lis/internal/infrastructure/hisauth"
+	"laboratory-information-system/lis/internal/infrastructure/hisrequests"
 	"laboratory-information-system/lis/internal/infrastructure/secrets"
 	"laboratory-information-system/lis/internal/integration"
+	"laboratory-information-system/lis/internal/requests"
 	"laboratory-information-system/lis/migrations"
 )
 
@@ -65,9 +68,14 @@ func run() error {
 		return err
 	}
 	connections := integration.NewService(store.Connections(), cipher, auth)
+	medical, err := fhir.New(ca, connections)
+	if err != nil {
+		return err
+	}
+	queue := requests.NewService(connections, hisrequests.New(medical))
 	server := &http.Server{
 		Addr:              cfg.address,
-		Handler:           guard(httpui.NewHandler(store, connections)),
+		Handler:           guard(httpui.NewHandler(httpui.Dependencies{Store: store, Connections: connections, Requests: queue, NavigationCipher: cipher})),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      60 * time.Second,
