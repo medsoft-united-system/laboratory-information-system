@@ -13,5 +13,5 @@ import (
 var files embed.FS
 
 func PageTemplate() (*template.Template, error) {
-	return template.ParseFS(files, "templates/page.html")
+	return template.ParseFS(files, "templates/*.html")
 }

@@ -57,7 +57,7 @@ func TestHostGuardStopsRebindingBeforeFormsAndMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := guard(NewHandler(fakeStorage{}, service))
+	handler := guard(NewHandler(Dependencies{Store: fakeStorage{}, Connections: service}))
 	get := httptest.NewRecorder()
 	request := httptest.NewRequest("GET", "/connection", nil)
 	request.Host = "localhost:8080"
