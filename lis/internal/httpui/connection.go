@@ -7,12 +7,12 @@ import (
 )
 
 func (h handler) registerConnection(mux *http.ServeMux) {
-	mux.HandleFunc("GET /connection", func(w http.ResponseWriter, r *http.Request) {
-		content := page{"Подключение к HIS", "Подключение к HIS не настроено", "Настройка адреса HIS и API key появится на следующем этапе. Секреты будут храниться только на сервере LIS."}
-		if h.loadConnection(w, r, &content) {
-			h.render(w, content)
-		}
-	})
+	mux.HandleFunc("GET /connection", func(w http.ResponseWriter, r *http.Request) { h.connectionPage(w, r, "") })
+	if h.integration != nil {
+		mux.HandleFunc("POST /connection", h.saveConnection)
+		mux.HandleFunc("POST /connection/check", h.checkConnection)
+	}
+
 }
 
 // loadConnection shares only the local configuration lookup with the queue page.
@@ -29,7 +29,7 @@ func (h handler) loadConnection(w http.ResponseWriter, r *http.Request, content 
 	}
 	if exists {
 		content.Message = "Настройки подключения сохранены"
-		content.Detail = "Проверка соединения с HIS будет доступна на следующем этапе."
+		content.Detail = "Проверить связь можно на странице подключения. Загрузка назначений появится на следующем этапе."
 	}
 	return true
 }

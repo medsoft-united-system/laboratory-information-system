@@ -30,7 +30,7 @@ func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
 func (s *Store) HasConnection(ctx context.Context) (bool, error) {
 	var exists bool
-	err := s.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM integration_connections)").Scan(&exists)
+	err := s.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM integration_connections WHERE is_current)").Scan(&exists)
 	return exists, err
 }
 

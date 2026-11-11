@@ -47,3 +47,28 @@
 - Убрано игнорирование всего /docs; личные заметки можно хранить в docs/local. Широкое исключение .env.* с разрешением .env.example сохранено намеренно и объяснено в README: реальные локальные env-файлы не должны попадать в Git. Пример содержит явный <password>.
 - На Go 1.27.3 прошли go test -race с настоящей временной PostgreSQL, go vet и сборка. Образ Docker успешно пересобран; существующий том обновлён на Goose без удаления.
 - Повторный Docker smoke подтвердил HTTP readiness/страницы, сохранность синтетических настроек и анализа после down/up без удаления тома. Пробы удалены; контейнеры оставлены работающими. В goose_db_version подтверждена применённая версия 1.
+
+## 2026-11-08 — T2: подключение и сервисные credentials
+
+- После подтверждения merge обновлён main до 3b0d7f4; создана отдельная ветка feat/lis-connection-auth. Документы пользователя оставлены нетронутыми.
+- Сначала добавлены проверки нормализации HIS URL и AES-GCM, зафиксировано ожидаемое падение из-за отсутствующих ParseOrigin/New. Затем реализованы типизированный Origin и шифрование с уникальным nonce и AAD Endpoint ID + тип секрета.
+- Добавлены application ports Repository/Session/Cipher/AuthClient, snapshot origin/Endpoint ID/version, настройки с явным выбором идентичности. Версия монотонна и при смене HIS, старые формы и snapshots отвергаются.
+- Добавлена Goose-миграция 2: ровно одно текущее подключение через частичный unique index. Прежние HIS сохраняются ради локальной истории. Тестовые сценарии legacy adoption адаптированы к наличию второй миграции.
+- PostgreSQL session advisory lock удерживается через committed writes и credential HTTP. До refresh коммитится reconnect-state и удаляется прежняя пара; timeout/сбой/перезапуск не приводят к повтору одноразового refresh или fallback на API key. При неясном результате получения/освобождения lock соединение закрывается.
+- Технический HTTPS-клиент реализует token/refresh/testConnection/metadata, CA/hostname verification, timeout, лимиты 64 KiB/4 MiB, запрет redirects и воспроизведения credential bodies. Диагностика HIS не отражается в HTML, чтобы исключить возврат секретов.
+- Форма настроек защищена CSRF token + host-only HttpOnly SameSite cookie и CrossOriginProtection. После сохранения только признак ключа; access/refresh в браузер не выдаются. Успех подключения выводится только результатом реальной проверки, query string не может его подделать.
+- В Docker добавлен одноразовый lis-key-init и отдельный persistent volume lis-secrets. Ключ 32 raw bytes, владелец 10001, mode 0400; основной контейнер монтирует read-only. Локальный ключ требует owner-only permissions. README описывает запуск, публичный CA, резервирование и ограничения ротации master key.
+- Проверены race-enabled тесты с настоящими PostgreSQL и httptest HTTPS: два независимых пула делают один refresh, ошибка сохраняется после пересоздания Service, смена настроек блокирует старую операцию, credentials зашифрованы, master key переживает загрузку заново, неизвестный CA/redirect/битый JSON/слишком большой ответ отвергаются, формы блокируют CSRF и чужой Origin.
+- В тесте timeout исправлено зависание fixture: вместо бессрочного ожидания request.Context тестовый handler освобождается каналом в cleanup. Зависший тестовый процесс остановлен; финальный набор проходит с ограничением времени.
+- Docker build и T2 smoke прошли: CSRF-форма сохраняет синтетический ключ; видна ошибка недоступной HIS; после down/up сохранены master key, Endpoint ID и возможность расшифровки. Синтетические настройки удалены. Реальное подключение к HIS Льва ещё не проверялось.
+- crapper/dryer/mutator по-прежнему отсутствуют; их выполнение не заявляется. Код проверен go vet, go build, go test -race и вручную.
+- Дополнительно проверены неверный TLS hostname, отказ testConnection при открытой metadata и истёкший refresh без автоматического fallback. Последняя Docker-сборка после временного EOF Docker Hub повторена успешно; финальные readiness/страницы вернули 204/200.
+
+
+## 2026-11-11 — PR №2: проверка Host интерфейса
+
+- Прочитаны актуальные ревью PR №2 и №3; рабочее дерево не содержало изменений исходников. Исправление T2 выполнено в родительской feat/lis-connection-auth.
+- Сначала добавлены regression-тесты явного allowlist, отказа GET без CSRF-cookie и запрета POST при чужом Host с same-origin заголовками и сохранённым ключом. Зафиксировано ожидаемое undefined NewHostGuard.
+- Добавлен валидируемый LIS_ALLOWED_HOSTS и внешний guard до CrossOriginProtection/mux. По умолчанию разрешены только loopback authorities с портом LIS, bind 0.0.0.0 не становится разрешённым Host. Не доверяем X-Forwarded-Host, нормализуем DNS-регистр/IP/числовой порт, запрещаем wildcard и URL вместо authority.
+- Main создаёт guard до сетевых операций; Compose, .env.example и README описывают явную настройку публичного Host/порта.
+- Полный go test -race -count=1 с настоящей PostgreSQL прошёл без пропущенных DB-тестов; go vet/build и Docker build успешны. На настоящем HTTP-сервере разрешённые localhost/127.0.0.1 дают 200, чужой Host на GET/POST/check/health — 403 без CSRF-cookie даже при same-origin и подставленном X-Forwarded-Host. Compose config проверен; рабочие credentials не менялись.

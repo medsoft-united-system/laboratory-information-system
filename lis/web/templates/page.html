@@ -10,6 +10,15 @@ body{margin:0;background:#f3f6fa;color:#172b40;font:17px/1.6 system-ui,sans-seri
 </head>
 <body>
 <header><strong>LIS · Лаборатория</strong><nav aria-label="Основная навигация"><a href="/connection">Подключение</a><a href="/requests">Назначения</a><a href="/history">История</a></nav></header>
-<main><article><h1>{{.Title}}</h1><p class="status">{{.Message}}</p><p>{{.Detail}}</p></article><p class="notice">Учебный режим: единицы измерения не используются</p></main>
+<main><article><h1>{{.Title}}</h1><p class="status">{{.Message}}</p><p>{{.Detail}}</p>{{if .Form}}{{with .Form}}
+<form method="post" action="/connection">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">
+<p><label>HTTPS-адрес HIS<br><input name="origin" type="url" required value="{{.Origin}}" placeholder="https://his.example/fhir" size="45"></label></p>
+<p><label>API key {{if .HasKey}}(ключ сохранён; оставьте поле пустым, чтобы сохранить его){{end}}<br><input name="apiKey" type="password" autocomplete="new-password" maxlength="8192" {{if not .HasKey}}required{{end}} size="45"></label></p>
+{{if .Configured}}<p>Идентификатор HIS: <code>{{.EndpointID}}</code></p><fieldset><legend>К какому экземпляру HIS относятся настройки?</legend><label><input type="radio" name="identity" value="same" required> Та же HIS: сохранить идентичность и историю</label><br><label><input type="radio" name="identity" value="new" required> Другая HIS: создать новую идентичность (нужен новый ключ)</label></fieldset>{{else}}<input type="hidden" name="identity" value="new">{{end}}
+<p><button type="submit">Сохранить настройки</button></p>
+</form>
+{{if .HasKey}}<form method="post" action="/connection/check"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button type="submit">Проверить подключение</button></form>{{end}}
+{{end}}{{end}}</article><p class="notice">Учебный режим: единицы измерения не используются</p></main>
 </body>
 </html>

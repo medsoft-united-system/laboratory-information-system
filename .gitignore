@@ -5,3 +5,5 @@
 lis/lis
 *.log
 coverage.out
+
+.secrets/
