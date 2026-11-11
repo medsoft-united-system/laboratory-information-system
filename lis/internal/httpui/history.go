@@ -3,8 +3,18 @@ package httpui
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
+
+	"laboratory-information-system/lis/internal/analyses"
+	"laboratory-information-system/lis/internal/requests"
 )
+
+type historyView struct {
+	Rows         []historyRow
+	Search, Next string
+}
 
 func (h handler) registerHistory(mux *http.ServeMux) {
 	mux.HandleFunc("GET /history", h.history)
@@ -17,7 +27,13 @@ func (h handler) history(w http.ResponseWriter, r *http.Request) {
 	if h.archive != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		records, err := h.archive.Recent(ctx)
+		query, err := parseHistoryQuery(r)
+		if err != nil {
+			h.requestsError(w, requests.ErrInput)
+			return
+		}
+		result, err := h.archive.List(ctx, query)
+		records := result.Records
 		if err != nil {
 			h.renderStatus(w, page{Title: "История", Message: "Хранилище истории недоступно"}, 503)
 			return
@@ -28,10 +44,18 @@ func (h handler) history(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, historyRow{ID: record.ID, Patient: d.Patient.Name, Test: d.Order.Name, Value: d.Result.Value, Issued: displayTime(d.Result.IssuedAt), URL: "/history/" + record.ID})
 		}
 		message := "История пока пуста"
-		if len(rows) > 0 {
-			message = "Последние сохранённые результаты"
+		if query.Search != "" {
+			message = "Результаты поиска по истории"
 		}
-		h.render(w, page{Title: "История анализов", Message: message, Detail: "Показано не более 20 последних записей. Данные доступны без HIS.", Archive: rows})
+		if len(rows) > 0 {
+			message = "Сохранённые результаты"
+		}
+		next := ""
+		if result.More && len(records) > 0 {
+			last := records[len(records)-1]
+			next = "/history?" + url.Values{"q": {query.Search}, "before": {last.SavedAt.UTC().Format(time.RFC3339Nano)}, "id": {last.ID}}.Encode()
+		}
+		h.render(w, page{Title: "История анализов", Message: message, Detail: "Поиск по всей локальной истории: пациент, анализ, LOINC, значение и UUID заказа, результата или HIS. Данные доступны без HIS.", History: &historyView{Rows: rows, Search: query.Search, Next: next}})
 		return
 	}
 	content := page{Title: "История анализов", Message: "История пока пуста", Detail: "Хранилище истории ещё не подключено. После его подключения здесь будут доступны завершённые анализы, в том числе при выключенной HIS."}
@@ -49,4 +73,29 @@ func (h handler) history(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.render(w, content)
+}
+
+func parseHistoryQuery(r *http.Request) (analyses.HistoryQuery, error) {
+	q := analyses.HistoryQuery{Limit: 20}
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return q, err
+	}
+	for key, value := range values {
+		if len(value) != 1 || (key != "q" && key != "before" && key != "id") {
+			return q, requests.ErrInput
+		}
+	}
+	q.Search = strings.TrimSpace(values.Get("q"))
+	q.BeforeID = values.Get("id")
+	if value := values.Get("before"); value != "" {
+		q.Before, err = time.Parse(time.RFC3339Nano, value)
+		if err != nil {
+			return q, err
+		}
+	}
+	if !q.Valid() {
+		return q, requests.ErrInput
+	}
+	return q, nil
 }

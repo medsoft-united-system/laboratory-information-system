@@ -33,8 +33,8 @@ func (a *performArchive) Save(_ context.Context, d requests.Details) (string, er
 	return a.record.ID, nil
 }
 func (a *performArchive) Get(context.Context, string) (analyses.Record, error) { return a.record, nil }
-func (a *performArchive) Recent(context.Context) ([]analyses.Record, error) {
-	return []analyses.Record{a.record}, nil
+func (a *performArchive) List(context.Context, analyses.HistoryQuery) (analyses.HistoryPage, error) {
+	return analyses.HistoryPage{Records: []analyses.Record{a.record}}, nil
 }
 
 func TestPerformHTTPConfirmation(t *testing.T) {

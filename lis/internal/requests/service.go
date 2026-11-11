@@ -64,6 +64,14 @@ func (s *Service) List(ctx context.Context, query Query) (Queue, error) {
 }
 
 func (s *Service) Details(ctx context.Context, id string, expected *integration.Snapshot) (Details, error) {
+	return s.details(ctx, id, expected, false)
+}
+
+// RecoveryDetails explicitly searches Observation even when the order is active.
+func (s *Service) RecoveryDetails(ctx context.Context, id string, expected *integration.Snapshot) (Details, error) {
+	return s.details(ctx, id, expected, true)
+}
+func (s *Service) details(ctx context.Context, id string, expected *integration.Snapshot, findResult bool) (Details, error) {
 	if !domain.ValidID(id) {
 		return Details{}, ErrInput
 	}
@@ -90,10 +98,13 @@ func (s *Service) Details(ctx context.Context, id string, expected *integration.
 		return Details{}, ErrContract
 	}
 	details := Details{Snapshot: snapshot, Order: order, Patient: patient, Practitioner: doctor}
-	if order.Status == "completed" {
+	if order.Status == "completed" || findResult {
 		result, err := s.source.Result(ctx, snapshot, order)
 		if err != nil {
 			return Details{}, &ReadError{Resource: "результат", Cause: err}
+		}
+		if result == nil && order.Status == "active" {
+			return details, nil
 		}
 		if result == nil || !strings.EqualFold(result.OrderID, order.ID) || !strings.EqualFold(result.PatientID, order.PatientID) || result.LOINC != order.LOINC {
 			return Details{}, ErrContract

@@ -15,15 +15,17 @@ import (
 )
 
 type page struct {
-	Title    string
-	Message  string
-	Detail   string
-	Form     *connectionForm
-	Queue    *queueView
-	Order    *orderView
-	Perform  *performView
-	CheckURL string
-	Archive  []historyRow
+	Title      string
+	Message    string
+	Detail     string
+	Form       *connectionForm
+	Queue      *queueView
+	Order      *orderView
+	Perform    *performView
+	CheckURL   string
+	History    *historyView
+	Recovery   *recoveryView
+	RestoreURL string
 }
 
 // Storage supplies local data; no operation depends on HIS availability.
@@ -41,6 +43,7 @@ type handler struct {
 	navigation  navigation
 	analyses    *analyses.Service
 	archive     analyses.Archive
+	recovery    *analyses.Recovery
 }
 
 type Dependencies struct {
@@ -50,11 +53,12 @@ type Dependencies struct {
 	NavigationCipher integration.Cipher
 	Analyses         *analyses.Service
 	Archive          analyses.Archive
+	Recovery         *analyses.Recovery
 }
 
 // NewHandler registers pages with explicit instance-local dependencies.
 func NewHandler(deps Dependencies) http.Handler {
-	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
+	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, recovery: deps.Recovery, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/connection", http.StatusSeeOther) })
 	h.registerHealth(mux)
@@ -63,6 +67,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	h.registerRequestDetails(mux)
 	h.registerHistory(mux)
 	h.registerPerform(mux)
+	h.registerRecovery(mux)
 	mux.Handle("GET /static/perform.js", web.StaticHandler())
 	return http.NewCrossOriginProtection().Handler(mux)
 }

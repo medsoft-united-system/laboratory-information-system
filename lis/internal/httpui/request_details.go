@@ -84,7 +84,7 @@ func (h handler) requestDetails(w http.ResponseWriter, r *http.Request) {
 		view.Issued = displayTime(details.Result.IssuedAt)
 		view.ResultID = details.Result.ID
 	}
-	h.render(w, page{Title: "Карточка анализа", Message: view.Status, Detail: "Назначение, пациент и врач получены из HIS.", Order: view})
+	h.render(w, page{Title: "Карточка анализа", Message: view.Status, Detail: "Назначение, пациент и врач получены из HIS.", Order: view, RestoreURL: h.recoveryURL(details.Order.ID, details.Snapshot)})
 }
 func displayTime(value time.Time) string { return value.UTC().Format("02.01.2006 15:04:05 UTC") }
 func birthDate(value string) string {

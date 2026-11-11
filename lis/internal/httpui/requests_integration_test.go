@@ -31,13 +31,14 @@ const queuePatientID = "22222222-2222-4222-8222-222222222222"
 const queueDoctorID = "33333333-3333-4333-8333-333333333333"
 
 type queueTest struct {
-	source  *hisrequests.Source
-	handler http.Handler
-	service *integration.Service
-	deps    Dependencies
-	medical atomic.Int32
-	posts   atomic.Int32
-	calls   atomic.Int32
+	accepted atomic.Pointer[[]byte]
+	source   *hisrequests.Source
+	handler  http.Handler
+	service  *integration.Service
+	deps     Dependencies
+	medical  atomic.Int32
+	posts    atomic.Int32
+	calls    atomic.Int32
 }
 
 func queueFixture(t *testing.T, name string) []byte {
@@ -123,6 +124,17 @@ func setupQueue(t *testing.T, mode string) *queueTest {
 				t.Error("client assigned observation ID")
 			}
 			observation["id"] = "44444444-4444-4444-8444-444444444444"
+			if mode == "perform accepted disconnect" {
+				raw, _ := json.Marshal(observation)
+				test.accepted.Store(&raw)
+				connection, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				connection.Close()
+				return
+			}
 			w.Header().Set("Location", base+"/fhir/Observation/44444444-4444-4444-8444-444444444444")
 			w.WriteHeader(201)
 			json.NewEncoder(w).Encode(observation)
@@ -143,7 +155,7 @@ func setupQueue(t *testing.T, mode string) *queueTest {
 			}
 		case "/fhir/ServiceRequest/" + requestID, "/fhir/ServiceRequest/" + nextRequestID:
 			name = "service-request-active.json"
-			if mode == "completed" || mode == "missing result" || mode == "many results" {
+			if mode == "completed" || mode == "recover database" || mode == "missing result" || mode == "many results" || test.accepted.Load() != nil {
 				name = "service-request-completed.json"
 			}
 		case "/fhir/Patient/" + queuePatientID:
@@ -152,7 +164,7 @@ func setupQueue(t *testing.T, mode string) *queueTest {
 			name = "practitioner.json"
 		case "/fhir/Observation":
 			name = "observations-found.json"
-			if mode == "missing result" {
+			if mode == "missing result" || mode == "active empty result" {
 				name = "observations-empty.json"
 			}
 		default:
@@ -175,6 +187,14 @@ func setupQueue(t *testing.T, mode string) *queueTest {
 			raw = bytes.ReplaceAll(raw, []byte("Петров"), []byte("<script>alert(1)</script>"))
 		}
 		if name == "observations-found.json" {
+			if accepted := test.accepted.Load(); accepted != nil {
+				var bundle map[string]any
+				json.Unmarshal(raw, &bundle)
+				var observation any
+				json.Unmarshal(*accepted, &observation)
+				bundle["entry"].([]any)[0].(map[string]any)["resource"] = observation
+				raw, _ = json.Marshal(bundle)
+			}
 			raw = bytes.ReplaceAll(raw, []byte(`"valueString": "5.6"`), []byte(`"valueString": "Отрицательно"`))
 			if mode == "many results" {
 				var bundle map[string]any

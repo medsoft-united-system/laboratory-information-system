@@ -114,12 +114,14 @@ func (h handler) performError(w http.ResponseWriter, id string, err error, expec
 		}
 	}
 	path := ""
+	restore := ""
 	if expected != nil {
+		restore = h.recoveryURL(id, *expected)
 		state := stateFor(*expected, "detail")
 		state.OrderID = id
 		if token, err := h.navigation.encode(state); err == nil {
 			path = "/requests/" + id + "?" + url.Values{"state": {token}}.Encode()
 		}
 	}
-	h.renderStatus(w, page{Title: "Результат отправки", Message: message, Detail: "Повторная отправка автоматически не выполняется. Для нового ввода откройте очередь и проверьте состояние заказа.", CheckURL: path}, status)
+	h.renderStatus(w, page{Title: "Результат отправки", Message: message, Detail: "Повторная отправка автоматически не выполняется. Для нового ввода откройте очередь и проверьте состояние заказа.", CheckURL: path, RestoreURL: restore}, status)
 }

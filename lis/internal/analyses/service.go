@@ -45,7 +45,7 @@ type Record struct {
 }
 type Archive interface {
 	Get(context.Context, string) (Record, error)
-	Recent(context.Context) ([]Record, error)
+	List(context.Context, HistoryQuery) (HistoryPage, error)
 }
 type Form struct {
 	Attempt string
