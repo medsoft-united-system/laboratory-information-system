@@ -76,3 +76,11 @@
 - На HTTPS fixtures проверены чтение всех ресурсов, исходные snapshots, soft-deleted врач, пустая/многостраничная выдача без total, completed, границы count, русский результат, 201, 400/401/403/404/409/413/415/429/500, две формы 409, внешние ссылки/SSRF/path traversal, циклы, подмена ID/пациента/LOINC, неверные CA/hostname, timeout/обрыв и счётчик ровно одного POST. Проверяется отсутствие медицинского POST при отказе credential provider.
 - Полный go test -race -timeout 90s ./... выполнен с временной настоящей PostgreSQL и локальным HTTPS; все пакеты прошли. go vet ./... и сборка также прошли. crapper/dryer/mutator не установлены, их выполнение не заявляется.
 - Медицинский клиент намеренно ещё не подключён к main/UI; реальное взаимодействие с HIS и сценарий проведения не заявляются проверенными. Новых зависимостей Go не добавлено.
+
+## 2026-11-11 — PR №2: проверка Host интерфейса
+
+- Прочитаны актуальные ревью PR №2 и №3; рабочее дерево не содержало изменений исходников. Исправление T2 выполнено в родительской feat/lis-connection-auth.
+- Сначала добавлены regression-тесты явного allowlist, отказа GET без CSRF-cookie и запрета POST при чужом Host с same-origin заголовками и сохранённым ключом. Зафиксировано ожидаемое undefined NewHostGuard.
+- Добавлен валидируемый LIS_ALLOWED_HOSTS и внешний guard до CrossOriginProtection/mux. По умолчанию разрешены только loopback authorities с портом LIS, bind 0.0.0.0 не становится разрешённым Host. Не доверяем X-Forwarded-Host, нормализуем DNS-регистр/IP/числовой порт, запрещаем wildcard и URL вместо authority.
+- Main создаёт guard до сетевых операций; Compose, .env.example и README описывают явную настройку публичного Host/порта.
+- Полный go test -race -count=1 с настоящей PostgreSQL прошёл без пропущенных DB-тестов; go vet/build и Docker build успешны. На настоящем HTTP-сервере разрешённые localhost/127.0.0.1 дают 200, чужой Host на GET/POST/check/health — 403 без CSRF-cookie даже при same-origin и подставленном X-Forwarded-Host. Compose config проверен; рабочие credentials не менялись.

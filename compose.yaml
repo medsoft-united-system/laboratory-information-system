@@ -31,6 +31,7 @@ services:
     build: ./lis
     environment:
       LIS_HTTP_ADDR: 0.0.0.0:8080
+      LIS_ALLOWED_HOSTS: "${LIS_ALLOWED_HOSTS:-localhost:8080,127.0.0.1:8080,[::1]:8080}"
       LIS_MASTER_KEY_FILE: /run/lis-secrets/master.key
       LIS_DB_DSN: "host=lis-postgres port=5432 user=lis dbname=lis password=${LIS_DB_PASSWORD:?Set LIS_DB_PASSWORD in .env} sslmode=disable"
     volumes:

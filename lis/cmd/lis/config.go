@@ -1,6 +1,10 @@
 package main
 
-import "errors"
+import (
+	"errors"
+	"net"
+	"strings"
+)
 
 type config struct {
 	dsn           string
@@ -8,6 +12,7 @@ type config struct {
 	migration     string
 	masterKeyFile string
 	caFile        string
+	allowedHosts  []string
 }
 
 // loadConfig validates configuration before any network or database operations.
@@ -19,6 +24,15 @@ func loadConfig(getenv func(string) string, args []string) (config, error) {
 	if cfg.address == "" {
 		cfg.address = "127.0.0.1:8080"
 	}
+	allowed := getenv("LIS_ALLOWED_HOSTS")
+	if allowed == "" {
+		port := "8080"
+		if _, configured, err := net.SplitHostPort(cfg.address); err == nil {
+			port = configured
+		}
+		allowed = net.JoinHostPort("localhost", port) + "," + net.JoinHostPort("127.0.0.1", port) + "," + net.JoinHostPort("::1", port)
+	}
+	cfg.allowedHosts = strings.Split(allowed, ",")
 	if len(args) == 0 {
 		return cfg, nil
 	}
