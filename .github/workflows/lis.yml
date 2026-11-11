@@ -1,0 +1,58 @@
+name: LIS tests
+
+on:
+  pull_request:
+    paths:
+      - 'lis/**'
+      - 'tests/Fixtures/**'
+      - 'Makefile'
+      - '.github/workflows/lis.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'lis/**'
+      - 'tests/Fixtures/**'
+      - 'Makefile'
+      - '.github/workflows/lis.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:15.10-alpine
+        env:
+          POSTGRES_DB: lis_test
+          POSTGRES_USER: lis_test
+          POSTGRES_PASSWORD: ephemeral-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lis_test -d lis_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      LIS_TEST_DB_DSN: postgres://lis_test:ephemeral-test-only@127.0.0.1:5432/lis_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: lis/go.mod
+          cache-dependency-path: lis/go.sum
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l lis)
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Race tests, PostgreSQL, binary scenarios, vet and build
+        run: make lis-test-integration
