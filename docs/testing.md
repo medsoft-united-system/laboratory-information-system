@@ -1,0 +1,56 @@
+# Проверки Go LIS — T7
+
+Тесты используют согласованные [fixtures C2](../tests/Fixtures/Lab3/README.md), локальную HTTPS HIS и отдельную PostgreSQL. Запущенная .NET HIS, её credentials и закрытые ключи не нужны. Общие JSON-примеры не менялись.
+
+## Запуск
+
+```sh
+# Быстрый автономный набор: PostgreSQL/binary tests явно пропускаются без DSN.
+make lis-test
+
+# Полный набор: обязательна отдельная тестовая PostgreSQL с правом CREATE SCHEMA.
+export LIS_TEST_DB_DSN='postgres://USER:PASSWORD@127.0.0.1:5432/lis_test?sslmode=disable'
+make lis-test-integration
+```
+
+Команды выполняют `go test -race -count=1 -timeout 120s ./...`, `go vet ./...` и `go build ./...`. Полная команда останавливается с ошибкой, если DSN отсутствует. DSN не печатается; используйте тестовые credentials. Каждый DB-тест создаёт свою схему и удаляет её. Бинарные тесты дополнительно проверяют, что сервер применил миграции именно в своей схеме до сохранения настроек.
+
+`lis/tests` собирает настоящий Go LIS с `-race`, запускает процесс на динамическом loopback-порту, передаёт временный master key и публичный сертификат HTTPS fixture. Окружение `LIS_*` родителя заменяется тестовыми настройками. После завершения процесс останавливается, схемы и временные файлы очищаются. Refresh helper — специальный тест, который обычно пропускается; родитель запускает его дважды в отдельных OS-процессах. Это ожидаемый skip и при полном прогоне.
+
+## Соответствие требованиям
+
+| Требование | Проверки в репозитории | Что подтверждается |
+|---|---|---|
+| HTTP/C2, path/query, bearer, Accept/Content-Type, тело POST | `internal/infrastructure/fhir/client_test.go`: `TestReadResourcesAndOriginalSnapshot`, `TestSearchFollowsOpaqueNextWithoutTotal`, `TestCreateOneObservation`; `hisauth/client_test.go`: `TestTechnicalContractAndProbe` | Реальные HTTPS-запросы и исходные JSON-снимки |
+| R5 вместо R4; UUID, relative references, LOINC, один basedOn | `fhir/validation_test.go`: `TestRejectMalformedOrders`, `TestObservationProfile`, `TestJSONCaseAliasesAndDuplicateKeys` | Ошибочные ресурсы и неоднозначный JSON отвергаются |
+| Строковое значение и серверное issued | `analyses/service_test.go`: `TestOneAttemptOnePOST`, `TestRechecksBeforePOST`; `fhir/client_test.go`: `TestCreateOneObservation`; `tests/system_test.go` | Пустое/длинное значение и completed не отправляются; поддерживаются `5.6` и `Отрицательно`; дата формируется при подтверждении |
+| Пустая/многостраничная выдача, completed, неверный тип | `fhir/client_test.go`, `fhir/security_test.go`; `httpui/requests_integration_test.go` | Нет частично успешной или устаревшей очереди при ошибке |
+| SSRF/внешний next/reference/fullUrl/Location, циклы | `fhir/security_test.go`: `TestUnsafeNextAndCyclesNeverSendBearer`, `TestInvalidCreateResponsesRemainUnknownAndNeverRetry`; `review_regression_test.go` | Bearer не уходит на чужой URL; алиас порта 443 не обходит защиту цикла |
+| TLS CA/hostname, redirects, лимиты, timeout | `fhir/security_test.go`, `hisauth/client_test.go` | Непроверенный TLS и replay запрещены; POST с неизвестным исходом не повторяется |
+| OperationOutcome 400/401/403/404/409/500 и другие отказы | `fhir/client_test.go`: `TestHTTPOutcomesAreStructuredAndSafe`, `TestAdditionalOutcomeCodes`; `review_regression_test.go` | Безопасная классификация; diagnostics не попадают в ошибки; POST count=1 для отправленной попытки |
+| Refresh single-flight в памяти | `integration/service_test.go`: `TestConcurrentRefresh` | 30 конкурентных вызовов — один refresh |
+| Refresh через PostgreSQL | `infrastructure/db/connections_test.go`: `TestPostgresConnectionLifecycle` | Два независимых пула сериализуют refresh; неясный отказ сохраняется после пересоздания Service |
+| Refresh между OS-процессами | `tests/refresh_process_test.go`: `TestRefreshAcrossIndependentProcesses` | Два отдельных процесса с собственными пулами/сервисами одновременно получают access; HTTPS refresh count=1 |
+| DB migrations/constraints/rollback | `migrations/migrate_test.go`; `infrastructure/db/history_test.go` | up/down/legacy adoption, уникальность обеих пар endpoint/order и endpoint/Observation, FK, отсутствие открытой очереди, отклонение несогласованных снимков |
+| Восстановление идемпотентно, разные HIS | `db/history_test.go`; `analyses/recovery_test.go`; `httpui/recovery_test.go` | Восемь конкурентных вставок/повторов дают одну запись; snapshots/saved_at не меняются; совпадающие UUID разных HIS независимы |
+| Принятие HIS с потерей ответа; ошибка БД после 201 | `tests/system_test.go`: `TestBinaryRecoveryAndOfflineHistory` | Настоящий бинарник + PostgreSQL: до восстановления 0 строк, затем 1; повтор сохраняет JSON/даты; medical POST count=1 |
+| Два оператора | `tests/system_test.go`: `TestBinaryTwoOperatorsAndRevocation` | Разные формы проходят повторное чтение active; два POST от двух попыток, один 201 и один 409; одна локальная запись |
+| Отзыв токена | `TestBinaryTwoOperatorsAndRevocation`; FHIR 401/403 tests | Ответ 401 виден оператору; нет автоматического refresh/fallback/replay; история доступна |
+| HIS выключена, LIS перезапущена | `TestBinaryRecoveryAndOfflineHistory` | Полные данные пациента/врача/заказа/результата и поиск читаются из PostgreSQL; чтение HIS сообщает недоступность |
+| CSRF, Host, signed state, read-only, XSS | `httpui/connection_form_test.go`, `hosts_test.go`, `navigation_test.go`, `perform_test.go`, `recovery_test.go`, `history_test.go` | Чужой Host/Origin, подмена/expiry/stale state и полей блокируются; результаты не редактируются; HTML экранируется |
+| Секреты в storage/HTML/логах | `db/connections_test.go`, `secrets/cipher_test.go`, `httpui/*test.go`, `tests/system_test.go` | Credentials зашифрованы; синтетические API/access/refresh и remote diagnostics отсутствуют в HTML и реальных stdout/stderr приложения |
+
+Пути `internal/...` и `tests/...` в таблице относятся к Go-модулю `lis/`. Это перечень проверяемого поведения, а не утверждение о полном покрытии всех строк кода.
+
+## CI
+
+[Workflow LIS](../.github/workflows/lis.yml) запускает PostgreSQL 15.10, Go из `lis/go.mod`, форматирование и полную команду тестов на PR, изменяющих Go LIS/fixtures/Makefile/workflow, а также после merge в main. Доступ workflow — `contents: read`; checkout не сохраняет credentials. Actions закреплены на проверенных commit SHA, ключи рабочей HIS не используются.
+
+Настройка service container и Go сверена с первичными источниками: [GitHub PostgreSQL service containers](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers), [actions/setup-go](https://github.com/actions/setup-go), [actions/checkout](https://github.com/actions/checkout). Сам запуск на GitHub проверяется после push/открытия PR; локальный запуск той же команды его не заменяет.
+
+## Границы проверки
+
+- Fixture HIS моделирует ответы C2 и уникальность результатов; тесты LIS не доказывают правильность реализации HIS. Human JWT/admin/отзыв refresh на стороне HIS остаются в тестах Льва.
+- Одноразовые формы LIS привязаны к процессу; проверка двух процессов refresh не означает распределённую дедупликацию медицинских POST. Итоговую уникальность разных операторов обеспечивает HIS.
+- Проверки на синтетических секретах обнаруживают их утечки по проверенным путям. Это не аудит всех возможных конфигураций reverse proxy или стороннего логирования.
+- Реальная HTTPS-стыковка с HIS Льва и совместная демонстрация остаются T8. Тесты с fixtures дополняют её.
