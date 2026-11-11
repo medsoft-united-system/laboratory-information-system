@@ -3,10 +3,10 @@ package httpui
 import (
 	"context"
 	"errors"
-	"laboratory-information-system/lis/internal/analyses"
 	"net/http"
 	"time"
 
+	"laboratory-information-system/lis/internal/analyses"
 	"laboratory-information-system/lis/internal/domain"
 )
 
@@ -31,5 +31,5 @@ func (h handler) historyRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	d := record.Details
 	view := &orderView{ID: d.Order.ID, Patient: d.Patient.Name, PatientID: d.Patient.ID, BirthDate: birthDate(d.Patient.BirthDate), Gender: gender(d.Patient.Gender), Practitioner: d.Practitioner.Name, PractitionerID: d.Practitioner.ID, HistoricalDoctor: !d.Practitioner.Active, Test: d.Order.Name, LOINC: d.Order.LOINC, Comment: d.Order.Comment, Authored: displayTime(d.Order.AuthoredAt), Status: "Выполнен · локальная история", Completed: true, Value: d.Result.Value, Issued: displayTime(d.Result.IssuedAt), ResultID: d.Result.ID, BackURL: "/history"}
-	h.render(w, page{Title: "Локальная история анализа", Message: "Результат сохранён в LIS", Detail: "Сохранено: " + displayTime(record.SavedAt) + ". Данные прочитаны только из локальной базы.", Order: view})
+	h.render(w, page{Title: "Локальная история анализа", Message: "Результат сохранён в LIS", Detail: "Сохранено: " + displayTime(record.SavedAt) + ". HIS: " + record.EndpointID + ". Данные прочитаны только из локальной базы.", Order: view})
 }

@@ -6,7 +6,7 @@
 {{end}}
 
 {{define "order"}}
-<p><a href="{{.BackURL}}">К списку назначений</a></p>
+<p><a href="{{.BackURL}}">К списку</a></p>
 <dl><dt>Номер назначения</dt><dd><code>{{.ID}}</code></dd><dt>Пациент</dt><dd>{{.Patient}}<br><span class="muted">{{.PatientID}}</span></dd><dt>Дата рождения</dt><dd>{{.BirthDate}}</dd><dt>Пол</dt><dd>{{.Gender}}</dd><dt>Назначивший врач</dt><dd>{{.Practitioner}}{{if .HistoricalDoctor}}<br><span class="muted">Исторические данные · сотрудник неактивен</span>{{end}}<br><span class="muted">{{.PractitionerID}}</span></dd><dt>Анализ</dt><dd>{{.Test}}<br>LOINC: {{.LOINC}}</dd><dt>Дата назначения</dt><dd>{{.Authored}}</dd><dt>Комментарий</dt><dd class="comment">{{if .Comment}}{{.Comment}}{{else}}Не указан{{end}}</dd></dl>
 {{if .Completed}}<section class="result" aria-label="Результат анализа"><h2>Выполненный анализ · только чтение</h2><dl><dt>Фактический результат</dt><dd><strong>{{.Value}}</strong></dd><dt>Дата фиксации результата в LIS</dt><dd>{{.Issued}}</dd><dt>Номер результата</dt><dd><code>{{.ResultID}}</code></dd></dl></section>{{else}}<p>Анализ ещё не выполнен.</p>{{if .PerformURL}}<p><a href="{{.PerformURL}}">Провести анализ</a></p>{{end}}{{end}}
 {{end}}

@@ -7,4 +7,3 @@
 <button type="submit">Зафиксировать результат</button>
 </form><script src="/static/perform.js" defer></script><p><a href="{{.BackURL}}">Вернуться к карточке</a></p>
 {{end}}
-{{define "archive"}}<div class="table-scroll"><table><caption>Последние локальные результаты</caption><thead><tr><th>Пациент</th><th>Анализ</th><th>Результат</th><th>Дата фиксации</th><th>Карточка</th></tr></thead><tbody>{{range .}}<tr><td>{{.Patient}}</td><td>{{.Test}}</td><td>{{.Value}}</td><td>{{.Issued}}</td><td><a href="{{.URL}}">Открыть</a></td></tr>{{end}}</tbody></table></div>{{end}}

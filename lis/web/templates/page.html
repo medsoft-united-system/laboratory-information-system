@@ -20,6 +20,6 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;v
 <p><button type="submit">Сохранить настройки</button></p>
 </form>
 {{if .HasKey}}<form method="post" action="/connection/check"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button type="submit">Проверить подключение</button></form>{{end}}
-{{end}}{{end}}{{if .Queue}}{{template "queue" .Queue}}{{end}}{{if .Order}}{{template "order" .Order}}{{end}}{{if .Perform}}{{template "perform" .Perform}}{{end}}{{if .CheckURL}}<p><a href="{{.CheckURL}}">Проверить результат в HIS (GET)</a></p>{{end}}{{if .Archive}}{{template "archive" .Archive}}{{end}}</article><p class="notice">Учебный режим: единицы измерения не используются</p></main>
+{{end}}{{end}}{{if .Queue}}{{template "queue" .Queue}}{{end}}{{if .Order}}{{template "order" .Order}}{{end}}{{if .Perform}}{{template "perform" .Perform}}{{end}}{{if .CheckURL}}<p><a href="{{.CheckURL}}">Проверить результат в HIS (GET)</a></p>{{end}}{{if .History}}{{template "history" .History}}{{end}}{{if .Recovery}}{{template "recovery" .Recovery}}{{end}}{{if .RestoreURL}}<p><a href="{{.RestoreURL}}">Проверить результат / восстановить историю</a></p>{{end}}</article><p class="notice">Учебный режим: единицы измерения не используются</p></main>
 </body>
 </html>
