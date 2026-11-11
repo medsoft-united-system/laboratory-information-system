@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'lis/**'
+      - 'scripts/**'
+      - 'compose.his.yaml'
       - 'tests/Fixtures/**'
       - 'Makefile'
       - '.github/workflows/lis.yml'
@@ -11,6 +13,8 @@ on:
     branches: [main]
     paths:
       - 'lis/**'
+      - 'scripts/**'
+      - 'compose.his.yaml'
       - 'tests/Fixtures/**'
       - 'Makefile'
       - '.github/workflows/lis.yml'
