@@ -54,14 +54,14 @@ func (s *Source) Patient(ctx context.Context, snapshot integration.Snapshot, id 
 		return requests.Patient{}, boundaryError(err)
 	}
 	value := doc.Value
-	return requests.Patient{ID: value.ID, Name: fullName(value.Name), BirthDate: value.BirthDate, Gender: value.Gender}, nil
+	return requests.Patient{ID: value.ID, Name: fullName(value.Name), BirthDate: value.BirthDate, Gender: value.Gender, JSON: doc.JSON}, nil
 }
 func (s *Source) Practitioner(ctx context.Context, snapshot integration.Snapshot, id string) (requests.Practitioner, error) {
 	doc, err := s.client.GetPractitioner(ctx, snapshot, id)
 	if err != nil {
 		return requests.Practitioner{}, boundaryError(err)
 	}
-	return requests.Practitioner{ID: doc.Value.ID, Name: fullName(doc.Value.Name), Active: *doc.Value.Active}, nil
+	return requests.Practitioner{ID: doc.Value.ID, Name: fullName(doc.Value.Name), Active: *doc.Value.Active, JSON: doc.JSON}, nil
 }
 func (s *Source) Result(ctx context.Context, snapshot integration.Snapshot, original requests.Order) (*requests.Result, error) {
 	var request fhir.ServiceRequest
@@ -72,9 +72,8 @@ func (s *Source) Result(ctx context.Context, snapshot integration.Snapshot, orig
 	if err != nil || doc == nil {
 		return nil, boundaryError(err)
 	}
-	value := doc.Value
-	issued, _ := time.Parse(time.RFC3339, value.Issued)
-	return &requests.Result{ID: value.ID, OrderID: referenceID(value.BasedOn[0].Reference, "ServiceRequest"), PatientID: referenceID(value.Subject.Reference, "Patient"), LOINC: value.Code.Coding[0].Code, Value: *value.ValueString, IssuedAt: issued}, nil
+	value := result(*doc)
+	return &value, nil
 }
 
 func boundaryError(err error) error {
@@ -83,7 +82,7 @@ func boundaryError(err error) error {
 	}
 	var failure *fhir.Error
 	if errors.As(err, &failure) {
-		return &requests.SourceError{Kind: failure.Kind, Status: failure.HTTPStatus, Code: failure.Code}
+		return &requests.SourceError{Kind: failure.Kind, Status: failure.HTTPStatus, Code: failure.Code, UnknownOutcome: failure.UnknownOutcome}
 	}
 	return &requests.SourceError{Kind: "transport", Code: "network"}
 }

@@ -14,14 +14,19 @@ type Order struct {
 	AuthoredAt                    time.Time
 	JSON                          []byte
 }
-type Patient struct{ ID, Name, BirthDate, Gender string }
+type Patient struct {
+	ID, Name, BirthDate, Gender string
+	JSON                        []byte
+}
 type Practitioner struct {
 	ID, Name string
 	Active   bool
+	JSON     []byte
 }
 type Result struct {
 	ID, OrderID, PatientID, LOINC, Value string
 	IssuedAt                             time.Time
+	JSON                                 []byte
 }
 type OrderPage struct {
 	Orders []Order
@@ -87,9 +92,10 @@ func (e *ReadError) Unwrap() error { return e.Cause }
 
 // SourceError carries only safe machine fields, never remote diagnostics/URLs.
 type SourceError struct {
-	Kind   string
-	Status int
-	Code   string
+	Kind           string
+	Status         int
+	Code           string
+	UnknownOutcome bool
 }
 
 func (e *SourceError) Error() string { return "Ошибка чтения HIS" }

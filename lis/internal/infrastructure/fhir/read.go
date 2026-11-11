@@ -69,3 +69,6 @@ func (c *Client) GetMetadata(ctx context.Context, snapshot integration.Snapshot)
 	}
 	return Document[CapabilityStatement]{Value: value, JSON: append(json.RawMessage(nil), data...)}, nil
 }
+
+// Decode validates a C2 resource snapshot without making an HTTP request.
+func Decode[T identified](data []byte) (Document[T], error) { return document[T](data) }
