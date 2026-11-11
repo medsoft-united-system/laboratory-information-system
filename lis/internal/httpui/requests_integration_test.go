@@ -31,6 +31,7 @@ const queuePatientID = "22222222-2222-4222-8222-222222222222"
 const queueDoctorID = "33333333-3333-4333-8333-333333333333"
 
 type queueTest struct {
+	source  *hisrequests.Source
 	handler http.Handler
 	service *integration.Service
 	deps    Dependencies
@@ -56,7 +57,7 @@ func setupQueue(t *testing.T, mode string) *queueTest {
 		test.calls.Add(1)
 		if strings.HasPrefix(r.URL.Path, "/fhir/") {
 			test.medical.Add(1)
-			if r.Method != "GET" {
+			if r.Method != "GET" && !strings.HasPrefix(mode, "perform") {
 				test.posts.Add(1)
 				t.Error("view sent a medical write")
 			}
@@ -100,6 +101,31 @@ func setupQueue(t *testing.T, mode string) *queueTest {
 		if (mode == "missing patient" && r.URL.Path == "/fhir/Patient/"+queuePatientID) || (mode == "missing doctor" && r.URL.Path == "/fhir/Practitioner/"+queueDoctorID) {
 			w.WriteHeader(404)
 			w.Write(queueFixture(t, "operation-outcome-404.json"))
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == "/fhir/Observation" && strings.HasPrefix(mode, "perform") {
+			test.posts.Add(1)
+			if mode == "perform conflict" {
+				w.WriteHeader(409)
+				w.Write(queueFixture(t, "operation-outcome-409.json"))
+				return
+			}
+			if mode == "perform unknown" {
+				w.WriteHeader(500)
+				w.Write([]byte("broken response"))
+				return
+			}
+			var observation map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&observation); err != nil {
+				t.Error(err)
+			}
+			if _, ok := observation["id"]; ok {
+				t.Error("client assigned observation ID")
+			}
+			observation["id"] = "44444444-4444-4444-8444-444444444444"
+			w.Header().Set("Location", base+"/fhir/Observation/44444444-4444-4444-8444-444444444444")
+			w.WriteHeader(201)
+			json.NewEncoder(w).Encode(observation)
 			return
 		}
 		var name string
@@ -185,7 +211,8 @@ func setupQueue(t *testing.T, mode string) *queueTest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test.deps = Dependencies{Store: fakeStorage{}, Connections: service, Requests: requests.NewService(service, hisrequests.New(client)), NavigationCipher: cipher}
+	test.source = hisrequests.New(client)
+	test.deps = Dependencies{Store: fakeStorage{}, Connections: service, Requests: requests.NewService(service, test.source), NavigationCipher: cipher}
 	test.handler = NewHandler(test.deps)
 	return test
 }

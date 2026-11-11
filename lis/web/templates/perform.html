@@ -1,0 +1,10 @@
+{{define "perform"}}
+<dl><dt>Пациент</dt><dd>{{.Patient}}</dd><dt>Анализ</dt><dd>{{.Test}} · LOINC {{.LOINC}}</dd><dt>Назначение</dt><dd><code>{{.ID}}</code></dd></dl>
+<p>Учебный режим: единицы измерения не используются</p>
+<form data-perform method="post" action="/requests/{{.ID}}/perform">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="0"><input type="hidden" name="attempt" value="{{.Attempt}}">
+<p><label>Фактический результат<br><textarea name="value" required rows="3" cols="45"></textarea></label></p><p>От 1 до 2000 символов. После подтверждения результат изменить нельзя.</p>
+<button type="submit">Зафиксировать результат</button>
+</form><script src="/static/perform.js" defer></script><p><a href="{{.BackURL}}">Вернуться к карточке</a></p>
+{{end}}
+{{define "archive"}}<div class="table-scroll"><table><caption>Последние локальные результаты</caption><thead><tr><th>Пациент</th><th>Анализ</th><th>Результат</th><th>Дата фиксации</th><th>Карточка</th></tr></thead><tbody>{{range .}}<tr><td>{{.Patient}}</td><td>{{.Test}}</td><td>{{.Value}}</td><td>{{.Issued}}</td><td><a href="{{.URL}}">Открыть</a></td></tr>{{end}}</tbody></table></div>{{end}}

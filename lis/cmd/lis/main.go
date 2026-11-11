@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
+	"laboratory-information-system/lis/internal/analyses"
 	"laboratory-information-system/lis/internal/httpui"
 	"laboratory-information-system/lis/internal/infrastructure/db"
 	"laboratory-information-system/lis/internal/infrastructure/fhir"
@@ -72,10 +73,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	queue := requests.NewService(connections, hisrequests.New(medical))
+	source := hisrequests.New(medical)
+	queue := requests.NewService(connections, source)
+	perform := analyses.NewService(queue, source, store)
 	server := &http.Server{
 		Addr:              cfg.address,
-		Handler:           guard(httpui.NewHandler(httpui.Dependencies{Store: store, Connections: connections, Requests: queue, NavigationCipher: cipher})),
+		Handler:           guard(httpui.NewHandler(httpui.Dependencies{Store: store, Connections: connections, Requests: queue, NavigationCipher: cipher, Analyses: perform, Archive: store})),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      60 * time.Second,

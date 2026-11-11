@@ -8,18 +8,22 @@ import (
 	"net/http"
 	"time"
 
+	"laboratory-information-system/lis/internal/analyses"
 	"laboratory-information-system/lis/internal/integration"
 	"laboratory-information-system/lis/internal/requests"
 	"laboratory-information-system/lis/web"
 )
 
 type page struct {
-	Title   string
-	Message string
-	Detail  string
-	Form    *connectionForm
-	Queue   *queueView
-	Order   *orderView
+	Title    string
+	Message  string
+	Detail   string
+	Form     *connectionForm
+	Queue    *queueView
+	Order    *orderView
+	Perform  *performView
+	CheckURL string
+	Archive  []historyRow
 }
 
 // Storage supplies local data; no operation depends on HIS availability.
@@ -35,6 +39,8 @@ type handler struct {
 	integration *integration.Service
 	requests    *requests.Service
 	navigation  navigation
+	analyses    *analyses.Service
+	archive     analyses.Archive
 }
 
 type Dependencies struct {
@@ -42,11 +48,13 @@ type Dependencies struct {
 	Connections      *integration.Service
 	Requests         *requests.Service
 	NavigationCipher integration.Cipher
+	Analyses         *analyses.Service
+	Archive          analyses.Archive
 }
 
 // NewHandler registers pages with explicit instance-local dependencies.
 func NewHandler(deps Dependencies) http.Handler {
-	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
+	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/connection", http.StatusSeeOther) })
 	h.registerHealth(mux)
@@ -54,6 +62,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	h.registerRequests(mux)
 	h.registerRequestDetails(mux)
 	h.registerHistory(mux)
+	h.registerPerform(mux)
+	mux.Handle("GET /static/perform.js", web.StaticHandler())
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
@@ -70,7 +80,11 @@ func (h handler) renderStatus(w http.ResponseWriter, content page, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	policy := "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	if content.Perform != nil {
+		policy += "; script-src 'self'"
+	}
+	w.Header().Set("Content-Security-Policy", policy)
 	w.WriteHeader(status)
 	w.Write(body.Bytes())
 }
