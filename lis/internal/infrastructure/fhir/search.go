@@ -140,6 +140,10 @@ func (t *traversal) visit(snapshot integration.Snapshot, kind, link string) erro
 	if err != nil {
 		return err
 	}
+	// All accepted authorities are the same origin; use the configured spelling
+	// for loop detection so :443/omitted-port aliases cannot repeat a page.
+	base, _ := url.Parse(snapshot.Origin.String())
+	target.Host = base.Host
 	target.RawQuery = target.Query().Encode()
 	key := target.String()
 	if t.links[key] {

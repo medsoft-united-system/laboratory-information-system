@@ -84,3 +84,13 @@
 - Добавлен валидируемый LIS_ALLOWED_HOSTS и внешний guard до CrossOriginProtection/mux. По умолчанию разрешены только loopback authorities с портом LIS, bind 0.0.0.0 не становится разрешённым Host. Не доверяем X-Forwarded-Host, нормализуем DNS-регистр/IP/числовой порт, запрещаем wildcard и URL вместо authority.
 - Main создаёт guard до сетевых операций; Compose, .env.example и README описывают явную настройку публичного Host/порта.
 - Полный go test -race -count=1 с настоящей PostgreSQL прошёл без пропущенных DB-тестов; go vet/build и Docker build успешны. На настоящем HTTP-сервере разрешённые localhost/127.0.0.1 дают 200, чужой Host на GET/POST/check/health — 403 без CSRF-cookie даже при same-origin и подставленном X-Forwarded-Host. Compose config проверен; рабочие credentials не менялись.
+
+
+## 2026-11-11 — PR №3: HTTPS origin и неизвестный исход POST
+
+- Включён коммит исправления Host из T2 обычным merge без переписывания истории. Конфликт был только в добавленных записях development-log: сохранены обе в хронологическом порядке. README и код слились автоматически.
+- Перед изменением FHIR-клиента воспроизведены красными тестами оба замечания: https://host:443 и https://host ошибочно считались разными origin; 400 HTML, 409 с битым JSON и 400 с чужим ресурсом снимали UnknownOutcome.
+- Сравнение origin использует HTTPS scheme, нормализованный hostname/IP и эффективный порт 443. Другой hostname, порт и HTTP по-прежнему отвергаются. Настройки/идентичность T2 не переписываются.
+- Для отправленного POST UnknownOutcome по умолчанию true. Флаг снимается только после распознавания корректного C2 OperationOutcome, подтверждающего известный отказ; GET не получает признак неопределённого POST. diagnostics остаётся исключённым из ошибок.
+- Дополнительный тест выявил повтор страницы через алиас порта 443. Для ключа visited canonical query дополняется единым написанием origin; исходный opaque next в HTTP не перестраивается. Реальные HTTPS-тесты проверяют обе записи порта в self/next/fullUrl/Location и счётчик одного запроса при цикле.
+- Полный go test -race -count=1 -timeout 90s ./... прошёл с настоящей PostgreSQL и HTTPS, включая Host-regression T2; go vet и go build ./... успешны. Валидные C2 400/409 по-прежнему подтверждают отказ, невалидные 4xx требуют GET; счётчик медицинского POST остаётся 1.

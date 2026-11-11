@@ -10,7 +10,9 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,7 +72,7 @@ func safeURLAt(snapshot integration.Snapshot, path, raw string, query bool, base
 		}
 	}
 	target := base.ResolveReference(reference)
-	if target.Scheme != "https" || !strings.EqualFold(target.Host, base.Host) || target.Path != path || (!query && (target.RawQuery != "" || target.ForceQuery)) {
+	if !sameHTTPSOrigin(target, base) || target.Path != path || (!query && (target.RawQuery != "" || target.ForceQuery)) {
 		return nil, invalid()
 	}
 	if _, err = url.ParseQuery(target.RawQuery); err != nil {
@@ -148,7 +150,7 @@ func knownRejection(status int) bool {
 }
 
 func outcomeError(status int, data []byte, post, contentTypeOK bool) *Error {
-	result := &Error{Kind: "protocol", HTTPStatus: status, Code: "invalid_operation_outcome", UnknownOutcome: post && !knownRejection(status)}
+	result := &Error{Kind: "protocol", HTTPStatus: status, Code: "invalid_operation_outcome", UnknownOutcome: post}
 	var outcome OperationOutcome
 	if !contentTypeOK || decode(data, &outcome) != nil || outcome.ResourceType != "OperationOutcome" || len(outcome.Issue) == 0 {
 		return result
@@ -168,6 +170,7 @@ func outcomeError(status int, data []byte, post, contentTypeOK bool) *Error {
 					result.Kind = "http"
 					result.Code = code
 					result.FHIRCode = issue.Code
+					result.UnknownOutcome = post && !knownRejection(status)
 					return result
 				}
 			}
@@ -175,4 +178,31 @@ func outcomeError(status int, data []byte, post, contentTypeOK bool) *Error {
 	}
 	// Never expose remote diagnostics or retain the original response in an error.
 	return result
+}
+
+// HTTPS origins compare canonical hostname and effective port, not raw Host.
+// An omitted port and explicit 443 refer to the same origin; other ports do not.
+func sameHTTPSOrigin(left, right *url.URL) bool {
+	if left.Scheme != "https" || right.Scheme != "https" {
+		return false
+	}
+	hostname := func(value *url.URL) string {
+		name := strings.ToLower(value.Hostname())
+		if address, err := netip.ParseAddr(name); err == nil {
+			return address.String()
+		}
+		return name
+	}
+	port := func(value *url.URL) int {
+		if value.Port() == "" {
+			return 443
+		}
+		number, err := strconv.Atoi(value.Port())
+		if err != nil || number < 1 || number > 65535 {
+			return 0
+		}
+		return number
+	}
+	l, r := port(left), port(right)
+	return l != 0 && r != 0 && l == r && hostname(left) == hostname(right)
 }
