@@ -8,9 +8,32 @@ import (
 
 func (h handler) registerHistory(mux *http.ServeMux) {
 	mux.HandleFunc("GET /history", h.history)
+	if h.archive != nil {
+		mux.HandleFunc("GET /history/{id}", h.historyRecord)
+	}
 }
 
 func (h handler) history(w http.ResponseWriter, r *http.Request) {
+	if h.archive != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		records, err := h.archive.Recent(ctx)
+		if err != nil {
+			h.renderStatus(w, page{Title: "История", Message: "Хранилище истории недоступно"}, 503)
+			return
+		}
+		rows := make([]historyRow, 0, len(records))
+		for _, record := range records {
+			d := record.Details
+			rows = append(rows, historyRow{ID: record.ID, Patient: d.Patient.Name, Test: d.Order.Name, Value: d.Result.Value, Issued: displayTime(d.Result.IssuedAt), URL: "/history/" + record.ID})
+		}
+		message := "История пока пуста"
+		if len(rows) > 0 {
+			message = "Последние сохранённые результаты"
+		}
+		h.render(w, page{Title: "История анализов", Message: message, Detail: "Показано не более 20 последних записей. Данные доступны без HIS.", Archive: rows})
+		return
+	}
 	content := page{Title: "История анализов", Message: "История пока пуста", Detail: "Хранилище истории ещё не подключено. После его подключения здесь будут доступны завершённые анализы, в том числе при выключенной HIS."}
 	if h.store != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)

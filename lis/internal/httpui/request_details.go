@@ -16,6 +16,7 @@ type orderView struct {
 	Test, LOINC, Comment                     string
 	Authored, Status, Value, Issued, BackURL string
 	HistoricalDoctor, Completed              bool
+	PerformURL                               string
 }
 
 func (h handler) registerRequestDetails(mux *http.ServeMux) {
@@ -68,6 +69,16 @@ func (h handler) requestDetails(w http.ResponseWriter, r *http.Request) {
 		BackURL: "/requests?" + url.Values{"status": {details.Order.Status}}.Encode(),
 	}
 
+	if details.Order.Status == "active" && h.analyses != nil {
+		state := stateFor(details.Snapshot, "detail")
+		state.OrderID = details.Order.ID
+		token, err := h.navigation.encode(state)
+		if err != nil {
+			h.requestsError(w, err)
+			return
+		}
+		view.PerformURL = "/requests/" + details.Order.ID + "/perform?" + url.Values{"state": {token}}.Encode()
+	}
 	if details.Result != nil {
 		view.Value = details.Result.Value
 		view.Issued = displayTime(details.Result.IssuedAt)
