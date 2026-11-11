@@ -32,6 +32,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	guard, err := httpui.NewHostGuard(cfg.allowedHosts)
+	if err != nil {
+		return err
+	}
 	setup, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err = applyMigrations(setup, cfg); err != nil {
@@ -63,7 +67,7 @@ func run() error {
 	connections := integration.NewService(store.Connections(), cipher, auth)
 	server := &http.Server{
 		Addr:              cfg.address,
-		Handler:           httpui.NewHandler(store, connections),
+		Handler:           guard(httpui.NewHandler(store, connections)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      60 * time.Second,

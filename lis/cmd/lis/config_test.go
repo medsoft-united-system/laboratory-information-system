@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLoadConfig(t *testing.T) {
 	for _, tc := range []struct {
@@ -38,6 +41,28 @@ func TestMigrationCommands(t *testing.T) {
 		}, []string{"migrate", direction})
 		if err != nil || cfg.migration != direction {
 			t.Fatalf("direction=%s config=%+v error=%v", direction, cfg, err)
+		}
+	}
+}
+
+func TestAllowedHostsConfiguration(t *testing.T) {
+	for _, tc := range []struct{ configured, address, want string }{
+		{"", "0.0.0.0:9000", "localhost:9000,127.0.0.1:9000,[::1]:9000"},
+		{"lab.example:8443", "0.0.0.0:8080", "lab.example:8443"},
+	} {
+		cfg, err := loadConfig(func(key string) string {
+			switch key {
+			case "LIS_DB_DSN":
+				return "postgres://example/lis"
+			case "LIS_HTTP_ADDR":
+				return tc.address
+			case "LIS_ALLOWED_HOSTS":
+				return tc.configured
+			}
+			return ""
+		}, nil)
+		if err != nil || strings.Join(cfg.allowedHosts, ",") != tc.want {
+			t.Fatalf("allowed=%v error=%v", cfg.allowedHosts, err)
 		}
 	}
 }
