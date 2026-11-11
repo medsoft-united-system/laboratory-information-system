@@ -1,9 +1,14 @@
 package db
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"laboratory-information-system/lis/internal/analyses"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,4 +107,111 @@ func TestConfirmedHistoryTransactionAndOfflineRead(t *testing.T) {
 	if err != nil || len(recent) != 1 || recent[0].ID != id {
 		t.Fatalf("recent: %v", err)
 	}
+	// Repeated/concurrent recovery must preserve the original snapshots and saved_at.
+	var group sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			restored, err := store.Restore(ctx, details)
+			if err != nil || restored != id {
+				t.Errorf("restore: %s %v", restored, err)
+			}
+		}()
+	}
+	group.Wait()
+	after, err := store.Get(ctx, id)
+	if err != nil || !after.SavedAt.Equal(record.SavedAt) || !bytes.Equal(after.Details.Order.JSON, record.Details.Order.JSON) {
+		t.Fatal("restore rewrote immutable history")
+	}
+	changed := details
+	changedResult := *details.Result
+	changedResult.JSON = bytes.ReplaceAll(changedResult.JSON, []byte("5.6"), []byte("6.7"))
+	changedResult.Value = "6.7"
+	changed.Result = &changedResult
+	if _, err = store.Restore(ctx, changed); !errors.Is(err, analyses.ErrHistoryConflict) {
+		t.Fatalf("conflicting recovery: %v", err)
+	}
+	// The same medical UUIDs from another HIS are independent.
+	other := details
+	other.Snapshot.EndpointID = "66666666-6666-4666-8666-666666666666"
+	if _, err = pool.Exec(ctx, `INSERT INTO integration_connections(id,his_endpoint_id,his_origin) VALUES('66666666-6666-4666-8666-666666666666','66666666-6666-4666-8666-666666666666','https://other.invalid')`); err != nil {
+		t.Fatal(err)
+	}
+
+	inserted := make(chan string, 8)
+	for i := 0; i < 8; i++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			newID, err := store.Restore(ctx, other)
+			if err != nil {
+				t.Error(err)
+			}
+			inserted <- newID
+		}()
+	}
+	group.Wait()
+	close(inserted)
+	otherID := ""
+	for newID := range inserted {
+		if newID == id || newID == "" || (otherID != "" && newID != otherID) {
+			t.Fatal("concurrent insertion/endpoint collision")
+		}
+		otherID = newID
+	}
+
+	for i := 0; i < 23; i++ {
+		orderID := fmt.Sprintf("11111111-1111-4111-8111-%012d", i+100)
+		obsID := fmt.Sprintf("44444444-4444-4444-8444-%012d", i+100)
+		orderJSON := bytes.ReplaceAll(details.Order.JSON, []byte(details.Order.ID), []byte(orderID))
+		obsJSON := bytes.ReplaceAll(details.Result.JSON, []byte(details.Order.ID), []byte(orderID))
+		obsJSON = bytes.ReplaceAll(obsJSON, []byte(details.Result.ID), []byte(obsID))
+		row, err := hisrequests.ArchivedDetails(orderJSON, details.Patient.JSON, details.Practitioner.JSON, obsJSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row.Snapshot = details.Snapshot
+		if _, err = store.Save(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Equal timestamps force the UUID tie-breaker to matter.
+	if _, err = pool.Exec(ctx, "UPDATE completed_analyses SET saved_at='2026-11-11T12:00:00Z'"); err != nil {
+		t.Fatal(err)
+	}
+	query := analyses.HistoryQuery{Limit: 7, Search: "Петров"}
+	seen := map[string]bool{}
+	for {
+		page, err := store.List(ctx, query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range page.Records {
+			if seen[row.ID] {
+				t.Fatal("page repeated a row")
+			}
+			seen[row.ID] = true
+		}
+		if !page.More {
+			break
+		}
+		last := page.Records[len(page.Records)-1]
+		query.Before = last.SavedAt
+		query.BeforeID = last.ID
+	}
+	if len(seen) != 25 {
+		t.Fatalf("paging lost rows: %d", len(seen))
+	}
+	for _, search := range []string{"%", "_", "' OR true --", "absent patient"} {
+		page, err := store.List(ctx, analyses.HistoryQuery{Limit: 20, Search: search})
+		if err != nil || len(page.Records) != 0 {
+			t.Fatalf("literal search %q: %v", search, err)
+		}
+	}
+	page, err := store.List(ctx, analyses.HistoryQuery{Limit: 20, Search: other.Snapshot.EndpointID})
+	if err != nil || len(page.Records) != 1 || page.Records[0].ID != otherID {
+		t.Fatal("endpoint search failed")
+	}
+
 }

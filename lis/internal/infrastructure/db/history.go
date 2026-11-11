@@ -14,6 +14,14 @@ import (
 )
 
 func (s *Store) Save(ctx context.Context, details requests.Details) (string, error) {
+	return s.save(ctx, details, false)
+}
+
+// Restore never updates snapshots; the unique keys serialize concurrent recoveries.
+func (s *Store) Restore(ctx context.Context, details requests.Details) (string, error) {
+	return s.save(ctx, details, true)
+}
+func (s *Store) save(ctx context.Context, details requests.Details, idempotent bool) (string, error) {
 	if details.Result == nil {
 		return "", errors.New("unconfirmed result cannot be saved")
 	}
@@ -32,7 +40,18 @@ func (s *Store) Save(ctx context.Context, details requests.Details) (string, err
 	}
 	defer tx.Rollback(ctx)
 	var id string
-	err = tx.QueryRow(ctx, `INSERT INTO completed_analyses(id,his_endpoint_id,service_request_id,observation_id,patient_id,practitioner_id,loinc_code,test_name,patient_name,result_value,authored_at,issued_at,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id::text`, details.Snapshot.EndpointID, details.Order.ID, r.ID, details.Patient.ID, details.Practitioner.ID, details.Order.LOINC, details.Order.Name, details.Patient.Name, r.Value, details.Order.AuthoredAt, r.IssuedAt, details.Order.JSON, details.Patient.JSON, details.Practitioner.JSON, r.JSON).Scan(&id)
+	query := `INSERT INTO completed_analyses(id,his_endpoint_id,service_request_id,observation_id,patient_id,practitioner_id,loinc_code,test_name,patient_name,result_value,authored_at,issued_at,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`
+	if idempotent {
+		query += " ON CONFLICT DO NOTHING"
+	}
+	err = tx.QueryRow(ctx, query+" RETURNING id::text", details.Snapshot.EndpointID, details.Order.ID, r.ID, details.Patient.ID, details.Practitioner.ID, details.Order.LOINC, details.Order.Name, details.Patient.Name, r.Value, details.Order.AuthoredAt, r.IssuedAt, details.Order.JSON, details.Patient.JSON, details.Practitioner.JSON, r.JSON).Scan(&id)
+	if idempotent && errors.Is(err, pgx.ErrNoRows) {
+		id, err = existingHistory(ctx, tx, details)
+	}
+
+	if errors.Is(err, analyses.ErrHistoryConflict) {
+		return "", err
+	}
 	if err != nil {
 		return "", errors.New("history insert failed")
 	}
@@ -60,27 +79,69 @@ func (s *Store) Get(ctx context.Context, id string) (analyses.Record, error) {
 	}
 	return record, nil
 }
+
+func sameResult(a, b requests.Details) bool {
+	return strings.EqualFold(a.Result.ID, b.Result.ID) && strings.EqualFold(a.Order.ID, b.Order.ID) && strings.EqualFold(a.Patient.ID, b.Patient.ID) && strings.EqualFold(a.Practitioner.ID, b.Practitioner.ID) && a.Order.LOINC == b.Order.LOINC && a.Result.Value == b.Result.Value && a.Result.IssuedAt.Equal(b.Result.IssuedAt) && a.Order.AuthoredAt.Equal(b.Order.AuthoredAt)
+}
 func (s *Store) Recent(ctx context.Context) ([]analyses.Record, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id::text,his_endpoint_id::text,saved_at,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot FROM completed_analyses ORDER BY saved_at DESC,id LIMIT 20`)
+	page, err := s.List(ctx, analyses.HistoryQuery{Limit: 20})
+	return page.Records, err
+}
+func (s *Store) List(ctx context.Context, q analyses.HistoryQuery) (analyses.HistoryPage, error) {
+	if !q.Valid() {
+		return analyses.HistoryPage{}, errors.New("invalid history query")
+	}
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(q.Search)) + "%"
+	rows, err := s.pool.Query(ctx, `SELECT id::text,his_endpoint_id::text,saved_at,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot FROM completed_analyses WHERE ($1='' OR patient_name ILIKE $2 OR test_name ILIKE $2 OR loinc_code ILIKE $2 OR result_value ILIKE $2 OR service_request_id::text ILIKE $2 OR observation_id::text ILIKE $2 OR his_endpoint_id::text ILIKE $2) AND ($3::timestamptz IS NULL OR (saved_at,id)<($3::timestamptz,$4::uuid)) ORDER BY saved_at DESC,id DESC LIMIT $5`, strings.TrimSpace(q.Search), pattern, nullableTime(q.Before), nullableID(q), q.Limit+1)
 	if err != nil {
-		return nil, errors.New("history unavailable")
+		return analyses.HistoryPage{}, errors.New("history unavailable")
 	}
 	defer rows.Close()
-	records := make([]analyses.Record, 0)
+	page := analyses.HistoryPage{Records: make([]analyses.Record, 0, q.Limit)}
 	for rows.Next() {
 		var r analyses.Record
 		var order, patient, doctor, result []byte
 		if rows.Scan(&r.ID, &r.EndpointID, &r.SavedAt, &order, &patient, &doctor, &result) != nil {
-			return nil, errors.New("history unavailable")
+			return analyses.HistoryPage{}, errors.New("history unavailable")
+		}
+		if len(page.Records) == q.Limit {
+			page.More = true
+			break
 		}
 		r.Details, err = hisrequests.ArchivedDetails(order, patient, doctor, result)
 		if err != nil {
-			return nil, errors.New("invalid history record")
+			return analyses.HistoryPage{}, errors.New("invalid history record")
 		}
-		records = append(records, r)
+		page.Records = append(page.Records, r)
 	}
 	if rows.Err() != nil {
-		return nil, errors.New("history unavailable")
+		return analyses.HistoryPage{}, errors.New("history unavailable")
 	}
-	return records, nil
+	return page, nil
+}
+func nullableID(q analyses.HistoryQuery) any {
+	if q.BeforeID == "" {
+		return nil
+	}
+	return q.BeforeID
+}
+
+func existingHistory(ctx context.Context, tx pgx.Tx, details requests.Details) (string, error) {
+	var existing analyses.Record
+	var orderJSON, patientJSON, doctorJSON, resultJSON []byte
+	err := tx.QueryRow(ctx, `SELECT id::text,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot FROM completed_analyses WHERE his_endpoint_id=$1 AND service_request_id=$2`, details.Snapshot.EndpointID, details.Order.ID).Scan(&existing.ID, &orderJSON, &patientJSON, &doctorJSON, &resultJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", analyses.ErrHistoryConflict
+	}
+	if err != nil {
+		return "", errors.New("history lookup failed")
+	}
+	existing.Details, err = hisrequests.ArchivedDetails(orderJSON, patientJSON, doctorJSON, resultJSON)
+	if err != nil {
+		return "", errors.New("invalid history record")
+	}
+	if !sameResult(existing.Details, details) {
+		return "", analyses.ErrHistoryConflict
+	}
+	return existing.ID, nil
 }

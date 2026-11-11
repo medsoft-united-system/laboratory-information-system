@@ -112,3 +112,22 @@ func TestNoConnectionAndMissingPatient(t *testing.T) {
 		t.Fatal("wrong patient shown in details")
 	}
 }
+
+func TestRecoveryReadsResultEvenForActiveOrder(t *testing.T) {
+	source := testSource()
+	snapshot := testSnapshot()
+	service := NewService(snapshotStub{snapshot: snapshot}, source)
+	details, err := service.RecoveryDetails(context.Background(), source.order.ID, &snapshot)
+	if err != nil || details.Result != nil {
+		t.Fatalf("absent result: %v", err)
+	}
+	source.result = &Result{ID: "44444444-4444-4444-8444-444444444444", OrderID: source.order.ID, PatientID: source.order.PatientID, LOINC: source.order.LOINC, Value: "5.6"}
+	details, err = service.RecoveryDetails(context.Background(), source.order.ID, &snapshot)
+	if err != nil || details.Result == nil {
+		t.Fatalf("result not recovered: %v", err)
+	}
+	source.result.PatientID = source.doctor.ID
+	if _, err = service.RecoveryDetails(context.Background(), source.order.ID, &snapshot); err == nil {
+		t.Fatal("foreign result accepted")
+	}
+}
