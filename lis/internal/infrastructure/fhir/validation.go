@@ -2,26 +2,16 @@ package fhir
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"io"
+	"laboratory-information-system/lis/internal/domain"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-func validID(id string) bool {
-	if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' {
-		return false
-	}
-	compact := strings.ReplaceAll(id, "-", "")
-	if len(compact) != 32 {
-		return false
-	}
-	_, err := hex.DecodeString(compact)
-	return err == nil
-}
+func validID(id string) bool { return domain.ValidID(id) }
 func referenceID(reference, kind string) (string, error) {
 	prefix := kind + "/"
 	if !strings.HasPrefix(reference, prefix) {
