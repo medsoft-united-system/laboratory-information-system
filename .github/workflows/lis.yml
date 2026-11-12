@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'lis/**'
+      - 'scripts/**'
       - 'tests/Fixtures/**'
       - 'Makefile'
       - '.github/workflows/lis.yml'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'lis/**'
+      - 'scripts/**'
       - 'tests/Fixtures/**'
       - 'Makefile'
       - '.github/workflows/lis.yml'
@@ -54,5 +56,7 @@ jobs:
             printf '%s\n' "$unformatted"
             exit 1
           fi
+      - name: Check JavaScript test runtime
+        run: node --version
       - name: Race tests, PostgreSQL, binary scenarios, vet and build
         run: make lis-test-integration

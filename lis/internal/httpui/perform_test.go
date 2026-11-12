@@ -3,6 +3,7 @@ package httpui
 import (
 	"context"
 	"errors"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -119,7 +120,7 @@ func TestCompletedAndStaleFormsNeverSendPOST(t *testing.T) {
 	archive := &performArchive{}
 	test.deps.Analyses = analyses.NewService(test.deps.Requests, test.source, archive)
 	handler := NewHandler(test.deps)
-	if form := queueGET(handler, "/requests/"+requestID+"/perform"); form.Code != 409 || strings.Contains(form.Body.String(), "<textarea") {
+	if form := queueGET(handler, "/requests/"+requestID+"/perform"); form.Code != 303 || strings.Contains(form.Body.String(), "<textarea") {
 		t.Fatal("completed order permits input")
 	}
 	if test.posts.Load() != 0 {
@@ -143,5 +144,88 @@ func TestCompletedAndStaleFormsNeverSendPOST(t *testing.T) {
 	handler.ServeHTTP(response, req)
 	if response.Code != 409 || test.calls.Load() != before || test.posts.Load() != 0 {
 		t.Fatalf("stale form reached a different HIS: %d", response.Code)
+	}
+}
+
+func TestInvalidResultReturnsSameProtectedForm(t *testing.T) {
+	test := setupQueue(t, "perform success")
+	archive := &performArchive{}
+	test.deps.Analyses = analyses.NewService(test.deps.Requests, test.source, archive)
+	handler := NewHandler(test.deps)
+	path := "/requests/" + requestID + "/perform"
+	form := queueGET(handler, path)
+	attempt := findLink(t, form.Body.String(), `name="attempt" value="([^"]+)"`)
+	values := url.Values{"csrf": {findLink(t, form.Body.String(), `name="csrf" value="([^"]+)"`)}, "attempt": {attempt}, "version": {"0"}}
+	submit := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", path, strings.NewReader(values.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for _, c := range form.Result().Cookies() {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	for _, value := range []string{"  ", strings.Repeat("Я", 2001), "</textarea><script>alert(1)</script>" + strings.Repeat("x", 2000)} {
+		values.Set("value", value)
+		response := submit()
+		if response.Code != 400 || !strings.Contains(response.Body.String(), `id="value-error"`) || !strings.Contains(response.Body.String(), `aria-invalid="true"`) || !strings.Contains(response.Body.String(), html.EscapeString(value)) || strings.Contains(response.Body.String(), "<script>alert(1)") {
+			t.Fatalf("invalid value lost or unescaped: status=%d", response.Code)
+		}
+		if returned := findLink(t, response.Body.String(), `name="attempt" value="([^"]+)"`); returned != attempt {
+			t.Fatal("validation issued a different attempt")
+		}
+		if test.posts.Load() != 0 || archive.calls != 0 {
+			t.Fatal("invalid input wrote a result")
+		}
+	}
+	values.Set("value", strings.Repeat("🧪", 2000))
+	if response := submit(); response.Code != 303 || test.posts.Load() != 1 || archive.calls != 1 {
+		t.Fatalf("corrected Unicode value rejected: %d", response.Code)
+	}
+	if response := submit(); response.Code != 409 || test.posts.Load() != 1 {
+		t.Fatal("corrected form can replay")
+	}
+}
+
+func TestCompletedPerformRedirectKeepsPinnedHIS(t *testing.T) {
+	test := setupQueue(t, "completed")
+	test.deps.Analyses = analyses.NewService(test.deps.Requests, test.source, &performArchive{})
+	handler := NewHandler(test.deps)
+	for _, signed := range []bool{false, true} {
+		path := "/requests/" + requestID + "/perform"
+		if signed {
+			snapshot, err := test.service.Snapshot(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			nav := navigation{cipher: test.deps.NavigationCipher, now: time.Now}
+			state := stateFor(snapshot, "detail")
+			state.OrderID = requestID
+			token, err := nav.encode(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path += "?" + url.Values{"state": {token}}.Encode()
+		}
+		response := queueGET(handler, path)
+		target := response.Header().Get("Location")
+		if response.Code != 303 || !strings.Contains(target, "/requests/"+requestID+"?state=") {
+			t.Fatalf("not redirected to bound details: %d %s", response.Code, target)
+		}
+		card := queueGET(handler, target)
+		if card.Code != 200 || !strings.Contains(card.Body.String(), "Отрицательно") || strings.Contains(card.Body.String(), "<textarea") {
+			t.Fatal("completed read-only result missing")
+		}
+	}
+	response := queueGET(handler, "/requests/"+requestID+"/perform")
+	target := response.Header().Get("Location")
+	if err := test.service.SaveSettings(context.Background(), "https://different.invalid", "new-key", true, 1); err != nil {
+		t.Fatal(err)
+	}
+	before := test.medical.Load()
+	card := queueGET(handler, target)
+	if card.Code != 409 || test.medical.Load() != before || test.posts.Load() != 0 {
+		t.Fatal("completed redirect jumped to a different HIS")
 	}
 }

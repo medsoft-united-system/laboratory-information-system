@@ -81,7 +81,7 @@ func (s *Service) Open(ctx context.Context, id string, expected *integration.Sna
 		return Form{}, err
 	}
 	if details.Order.Status != "active" {
-		return Form{}, ErrCompleted
+		return Form{Details: details}, ErrCompleted
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -99,15 +99,43 @@ func (s *Service) Open(ctx context.Context, id string, expected *integration.Sna
 	return Form{Attempt: token, Details: details}, nil
 }
 func (s *Service) take(token, id string) (attempt, error) {
+	return s.attemptFor(token, id, true)
+}
+func (s *Service) attemptFor(token, id string, consume bool) (attempt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	value, ok := s.attempts[token]
 	if !ok || !strings.EqualFold(value.OrderID, id) || value.Used || !value.Expires.After(s.now()) {
 		return attempt{}, ErrAttempt
 	}
-	value.Used = true
-	s.attempts[token] = value
+	if consume {
+		value.Used = true
+		s.attempts[token] = value
+	}
 	return value, nil
+}
+
+// Retry reloads a still-open form without consuming or renewing its attempt.
+func (s *Service) Retry(ctx context.Context, token, id string) (Form, error) {
+	opened, err := s.attemptFor(token, id, false)
+	if err != nil {
+		return Form{}, err
+	}
+	details, err := s.current(ctx, opened)
+	return Form{Attempt: token, Details: details}, err
+}
+func (s *Service) current(ctx context.Context, opened attempt) (requests.Details, error) {
+	details, err := s.reader.Details(ctx, opened.OrderID, &opened.Snapshot)
+	if err != nil {
+		return requests.Details{}, err
+	}
+	if details.Order.Status != "active" {
+		return details, ErrCompleted
+	}
+	if !strings.EqualFold(details.Order.PatientID, opened.PatientID) || !strings.EqualFold(details.Order.PractitionerID, opened.PractitionerID) || details.Order.LOINC != opened.LOINC {
+		return requests.Details{}, ErrOrderChanged
+	}
+	return details, nil
 }
 func (s *Service) Perform(ctx context.Context, token, id, value string) (string, error) {
 	if !ValidValue(value) {
@@ -118,15 +146,9 @@ func (s *Service) Perform(ctx context.Context, token, id, value string) (string,
 	if err != nil {
 		return "", err
 	}
-	details, err := s.reader.Details(ctx, id, &opened.Snapshot)
+	details, err := s.current(ctx, opened)
 	if err != nil {
 		return "", err
-	}
-	if details.Order.Status != "active" {
-		return "", ErrCompleted
-	}
-	if !strings.EqualFold(details.Order.PatientID, opened.PatientID) || !strings.EqualFold(details.Order.PractitionerID, opened.PractitionerID) || details.Order.LOINC != opened.LOINC {
-		return "", ErrOrderChanged
 	}
 	issued := s.now().UTC().Truncate(time.Millisecond)
 	result, err := s.writer.Create(ctx, details.Snapshot, details.Order, value, issued)

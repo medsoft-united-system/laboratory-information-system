@@ -7,3 +7,5 @@ lis/lis
 coverage.out
 
 .secrets/
+
+__pycache__/
