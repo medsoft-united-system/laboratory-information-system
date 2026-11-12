@@ -1,10 +1,12 @@
 {{define "connection"}}
 {{if .Active}}
-<dl><dt>Клиника</dt><dd>{{.Name}}</dd><dt>Адрес</dt><dd>{{.Origin}}</dd><dt>Связь</dt><dd><span class="badge" data-connection-state data-state="pending" role="status">Проверяем связь…</span></dd></dl>
+<div class="connection-summary"><h2>{{.Name}}</h2><span class="badge" data-connection-state data-state="pending" role="status">Проверяем связь…</span></div>
 <p class="muted">Ключ доступа сохранён.</p>
+<div class="connection-actions">
 <form method="post" action="/connection/connect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button type="submit">Подключиться снова</button></form>
-<form method="post" action="/connection/disconnect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><p><button type="submit">Отключиться</button></p></form>
-<details><summary>Сведения о подключении</summary><p>Идентификатор HIS: <code>{{.EndpointID}}</code></p></details>
+<form method="post" action="/connection/disconnect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button type="submit">Отключиться</button></form>
+</div>
+<details class="connection-details"><summary>Сведения о подключении</summary><dl><dt>Адрес HIS</dt><dd>{{.Origin}}</dd><dt>Идентификатор HIS</dt><dd><code>{{.EndpointID}}</code></dd></dl></details>
 {{else}}
 <form method="post" action="/connection">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">

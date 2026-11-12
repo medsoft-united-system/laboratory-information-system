@@ -55,11 +55,18 @@ func (h handler) connectionPage(w http.ResponseWriter, r *http.Request, message 
 		return
 	}
 	active := view.Configured && view.ConnectedOnce && !view.Disconnected
-	content.Form = &connectionForm{Origin: view.Origin, EndpointID: view.EndpointID, Name: view.Name, Version: view.Version, HasKey: view.HasKey, Configured: view.Configured, Reconnect: view.Reconnect, ConnectedOnce: view.ConnectedOnce, Disconnected: view.Disconnected, Active: active, CSRF: csrf}
+	name := view.Name
+	if name == view.Origin {
+		name = ""
+	}
+	if active && name == "" {
+		name = "Медицинская система"
+	}
+	content.Form = &connectionForm{Origin: view.Origin, EndpointID: view.EndpointID, Name: name, Version: view.Version, HasKey: view.HasKey, Configured: view.Configured, Reconnect: view.Reconnect, ConnectedOnce: view.ConnectedOnce, Disconnected: view.Disconnected, Active: active, CSRF: csrf}
 	content.HideAnalysesNav = !active
 	content.HideHistoryNav = !h.historyAllowed(ctx, view)
 	if active {
-		content.Message = view.Name
+		content.Message = ""
 		content.Detail = ""
 	}
 	if view.Disconnected {
