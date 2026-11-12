@@ -1,6 +1,7 @@
 package analyses
 
 import (
+	"context"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,4 +23,9 @@ func (q HistoryQuery) Valid() bool {
 type HistoryPage struct {
 	Records []Record
 	More    bool
+}
+
+// HistoryLookup reads local record IDs for an HIS page without writing history.
+type HistoryLookup interface {
+	Lookup(context.Context, string, []string) (map[string]string, error)
 }

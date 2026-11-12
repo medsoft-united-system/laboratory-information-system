@@ -291,6 +291,13 @@ func TestBinaryRecoveryAndOfflineHistory(t *testing.T) {
 					}
 					s.exec("DROP TRIGGER reject_save ON " + s.schema + ".completed_analyses")
 				}
+				// Simulate losing the response page: a restarted process must expose the gap in completed orders.
+				s.stop()
+				s.start()
+				_, body, _ = s.request("GET", "/requests?status=completed", nil)
+				if !strings.Contains(body, "Нет в истории LIS") || s.sql("SELECT count(*)::text FROM "+s.schema+".completed_analyses") != "0" {
+					t.Fatal("missing history was hidden or auto-restored")
+				}
 				_, body, _ = s.request("GET", recoveryLink(t, body), nil)
 				values := url.Values{"csrf": {hidden(t, body, "csrf")}, "state": {hidden(t, body, "state")}, "version": {"0"}}
 				status, _, location = s.request("POST", "/requests/"+orderID+"/recover", values)
@@ -302,6 +309,10 @@ func TestBinaryRecoveryAndOfflineHistory(t *testing.T) {
 				if status != 303 || again != location || s.sql("SELECT saved_at::text||observation_snapshot::text||service_request_snapshot::text FROM "+s.schema+".completed_analyses") != original {
 					t.Fatal("recovery rewrote history")
 				}
+			}
+			_, savedPage, _ := s.request("GET", "/requests?status=completed", nil)
+			if !strings.Contains(savedPage, "В истории LIS") || strings.Contains(savedPage, "Нет в истории LIS") {
+				t.Fatal("saved/recovered history still marked missing")
 			}
 			if s.his.posts.Load() != 1 || s.sql("SELECT count(*)::text FROM "+s.schema+".completed_analyses") != "1" {
 				t.Fatal("duplicate delivery/history")

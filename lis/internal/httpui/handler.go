@@ -36,14 +36,15 @@ type Storage interface {
 }
 
 type handler struct {
-	store       Storage
-	template    *template.Template
-	integration *integration.Service
-	requests    *requests.Service
-	navigation  navigation
-	analyses    *analyses.Service
-	archive     analyses.Archive
-	recovery    *analyses.Recovery
+	store         Storage
+	template      *template.Template
+	integration   *integration.Service
+	requests      *requests.Service
+	navigation    navigation
+	analyses      *analyses.Service
+	archive       analyses.Archive
+	historyLookup analyses.HistoryLookup
+	recovery      *analyses.Recovery
 }
 
 type Dependencies struct {
@@ -53,12 +54,13 @@ type Dependencies struct {
 	NavigationCipher integration.Cipher
 	Analyses         *analyses.Service
 	Archive          analyses.Archive
+	HistoryLookup    analyses.HistoryLookup
 	Recovery         *analyses.Recovery
 }
 
 // NewHandler registers pages with explicit instance-local dependencies.
 func NewHandler(deps Dependencies) http.Handler {
-	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, recovery: deps.Recovery, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
+	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, historyLookup: deps.HistoryLookup, recovery: deps.Recovery, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/connection", http.StatusSeeOther) })
 	h.registerHealth(mux)

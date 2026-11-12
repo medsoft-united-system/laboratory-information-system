@@ -17,6 +17,7 @@ type orderView struct {
 	Authored, Status, Value, Issued, BackURL string
 	HistoricalDoctor, Completed              bool
 	PerformURL                               string
+	History                                  localHistoryView
 }
 
 func (h handler) registerRequestDetails(mux *http.ServeMux) {
@@ -78,6 +79,11 @@ func (h handler) requestDetails(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		view.PerformURL = "/requests/" + details.Order.ID + "/perform?" + url.Values{"state": {token}}.Encode()
+	}
+	if details.Order.Status == "completed" {
+		view.History = h.localHistory(ctx, details.Snapshot, []string{details.Order.ID})[details.Order.ID]
+		// The card already has its page-level recovery action.
+		view.History.RestoreURL = ""
 	}
 	if details.Result != nil {
 		view.Value = details.Result.Value

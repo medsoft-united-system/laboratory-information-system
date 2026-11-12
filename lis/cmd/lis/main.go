@@ -78,7 +78,7 @@ func run() error {
 	perform := analyses.NewService(queue, source, store)
 	server := &http.Server{
 		Addr:              cfg.address,
-		Handler:           guard(httpui.NewHandler(httpui.Dependencies{Store: store, Connections: connections, Requests: queue, NavigationCipher: cipher, Analyses: perform, Archive: store, Recovery: analyses.NewRecovery(queue, store)})),
+		Handler:           guard(httpui.NewHandler(httpui.Dependencies{Store: store, Connections: connections, Requests: queue, NavigationCipher: cipher, Analyses: perform, Archive: store, HistoryLookup: store, Recovery: analyses.NewRecovery(queue, store)})),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      60 * time.Second,

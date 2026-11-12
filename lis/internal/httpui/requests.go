@@ -9,7 +9,10 @@ import (
 	"laboratory-information-system/lis/internal/requests"
 )
 
-type queueRow struct{ ID, Patient, BirthDate, Test, LOINC, Authored, Status, URL string }
+type queueRow struct {
+	ID, Patient, BirthDate, Test, LOINC, Authored, Status, URL string
+	History                                                    localHistoryView
+}
 type queueView struct {
 	Rows                                []queueRow
 	Status, NextURL, RefreshURL, Loaded string
@@ -74,6 +77,14 @@ func (h handler) requestList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := &queueView{Status: result.Status, RefreshURL: "/requests?" + url.Values{"status": {result.Status}}.Encode(), Loaded: time.Now().UTC().Format("02.01.2006 15:04:05 UTC"), Rows: make([]queueRow, 0, len(result.Rows))}
+	history := map[string]localHistoryView{}
+	if result.Status == "completed" {
+		ids := make([]string, 0, len(result.Rows))
+		for _, row := range result.Rows {
+			ids = append(ids, row.Order.ID)
+		}
+		history = h.localHistory(ctx, result.Snapshot, ids)
+	}
 	for _, row := range result.Rows {
 		state := stateFor(result.Snapshot, "detail")
 		state.OrderID = row.Order.ID
@@ -85,7 +96,7 @@ func (h handler) requestList(w http.ResponseWriter, r *http.Request) {
 		view.Rows = append(view.Rows, queueRow{
 			ID: row.Order.ID, Patient: row.Patient.Name, BirthDate: birthDate(row.Patient.BirthDate),
 			Test: row.Order.Name, LOINC: row.Order.LOINC, Authored: displayTime(row.Order.AuthoredAt),
-			Status: orderStatus(row.Order.Status), URL: "/requests/" + row.Order.ID + "?" + url.Values{"state": {token}}.Encode(),
+			Status: orderStatus(row.Order.Status), History: history[row.Order.ID], URL: "/requests/" + row.Order.ID + "?" + url.Values{"state": {token}}.Encode(),
 		})
 	}
 	if result.Next != "" {

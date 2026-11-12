@@ -77,6 +77,17 @@ func TestConfirmedHistoryTransactionAndOfflineRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	found, err := store.Lookup(ctx, details.Snapshot.EndpointID, []string{details.Order.ID, "99999999-9999-4999-8999-999999999999"})
+	if err != nil || len(found) != 1 || found[details.Order.ID] != id {
+		t.Fatalf("presence: %v", err)
+	}
+	found, err = store.Lookup(ctx, "66666666-6666-4666-8666-666666666666", []string{details.Order.ID})
+	if err != nil || len(found) != 0 {
+		t.Fatal("history presence crossed HIS identity")
+	}
+	if _, err = store.Lookup(ctx, details.Snapshot.EndpointID, []string{"bad-id"}); err == nil {
+		t.Fatal("invalid presence query accepted")
+	}
 	record, err := store.Get(ctx, id)
 	if err != nil {
 		t.Fatal(err)

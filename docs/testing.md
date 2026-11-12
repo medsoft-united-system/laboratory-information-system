@@ -13,7 +13,7 @@ export LIS_TEST_DB_DSN='postgres://USER:PASSWORD@127.0.0.1:5432/lis_test?sslmode
 make lis-test-integration
 ```
 
-Команды выполняют `go test -race -count=1 -timeout 120s ./...`, `go vet ./...` и `go build ./...`. Полная команда останавливается с ошибкой, если DSN отсутствует. DSN не печатается; используйте тестовые credentials. Каждый DB-тест создаёт свою схему и удаляет её. Бинарные тесты дополнительно проверяют, что сервер применил миграции именно в своей схеме до сохранения настроек.
+Команды выполняют `go test -race -count=1 -timeout 120s ./...`, `go vet ./...`, `go build ./...` и Python unittest-проверки. Для JS-регрессии нужен Node.js: CI проверяет его наличие, локально без Node этот тест явно пропускается. Полная команда останавливается с ошибкой, если DSN отсутствует. DSN не печатается; используйте тестовые credentials. Каждый DB-тест создаёт свою схему и удаляет её. Бинарные тесты дополнительно проверяют, что сервер применил миграции именно в своей схеме до сохранения настроек.
 
 `lis/tests` собирает настоящий Go LIS с `-race`, запускает процесс на динамическом loopback-порту, передаёт временный master key и публичный сертификат HTTPS fixture. Окружение `LIS_*` родителя заменяется тестовыми настройками. После завершения процесс останавливается, схемы и временные файлы очищаются. Refresh helper — специальный тест, который обычно пропускается; родитель запускает его дважды в отдельных OS-процессах. Это ожидаемый skip и при полном прогоне.
 
@@ -37,10 +37,13 @@ make lis-test-integration
 | Два оператора | `tests/system_test.go`: `TestBinaryTwoOperatorsAndRevocation` | Разные формы проходят повторное чтение active; два POST от двух попыток, один 201 и один 409; одна локальная запись |
 | Отзыв токена | `TestBinaryTwoOperatorsAndRevocation`; FHIR 401/403 tests | Ответ 401 виден оператору; нет автоматического refresh/fallback/replay; история доступна |
 | HIS выключена, LIS перезапущена | `TestBinaryRecoveryAndOfflineHistory` | Полные данные пациента/врача/заказа/результата и поиск читаются из PostgreSQL; чтение HIS сообщает недоступность |
+| Ошибка ввода не теряет текст, Unicode и повторная отправка | `httpui/perform_test.go`: `TestInvalidResultReturnsSameProtectedForm`; `analyses/service_test.go`: `TestRetryFormDoesNotRenewOrConsumeAttempt`; `scripts/tests/test_perform_script.py` от корня репозитория | Исходный текст экранирован и сохранён, та же действующая попытка, без POST до исправления; 2000 emoji допустимы, 2001 отвергается |
+| Старая ссылка на проведение completed | `httpui/perform_test.go`: `TestCompletedPerformRedirectKeepsPinnedHIS` | 303 на read-only карточку с исходным signed snapshot; смена HIS не обходит привязку |
+| Пропуск локальной истории после потери страницы | `httpui/history_presence_test.go`; `db/history_test.go`; `TestBinaryRecoveryAndOfflineHistory` | Read-only batch lookup, missing/saved/unknown состояния; после restart пропуск заметен, после ручного восстановления отметка исчезает и POST count остаётся 1 |
 | CSRF, Host, signed state, read-only, XSS | `httpui/connection_form_test.go`, `hosts_test.go`, `navigation_test.go`, `perform_test.go`, `recovery_test.go`, `history_test.go` | Чужой Host/Origin, подмена/expiry/stale state и полей блокируются; результаты не редактируются; HTML экранируется |
 | Секреты в storage/HTML/логах | `db/connections_test.go`, `secrets/cipher_test.go`, `httpui/*test.go`, `tests/system_test.go` | Credentials зашифрованы; синтетические API/access/refresh и remote diagnostics отсутствуют в HTML и реальных stdout/stderr приложения |
 
-Пути `internal/...` и `tests/...` в таблице относятся к Go-модулю `lis/`. Это перечень проверяемого поведения, а не утверждение о полном покрытии всех строк кода.
+Пути `internal/...` и `tests/...` в таблице относятся к Go-модулю `lis/`; `scripts/...` — к корню репозитория. Это перечень проверяемого поведения, а не утверждение о полном покрытии всех строк кода.
 
 ## CI
 
