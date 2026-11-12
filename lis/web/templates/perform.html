@@ -1,9 +1,8 @@
 {{define "perform"}}
-<dl><dt>Пациент</dt><dd>{{.Patient}}</dd><dt>Анализ</dt><dd>{{.Test}} · LOINC {{.LOINC}}</dd><dt>Назначение</dt><dd><code>{{.ID}}</code></dd></dl>
-<p>Учебный режим: единицы измерения не используются</p>
-<form data-perform method="post" action="/requests/{{.ID}}/perform">
+<dl class="detail-grid"><dt>Пациент</dt><dd>{{.Patient}}</dd><dt>Анализ</dt><dd>{{.Test}} · LOINC {{.LOINC}}</dd><dt>Назначение</dt><dd><code>{{.ID}}</code></dd></dl>
+<form class="form-stack" data-perform method="post" action="/requests/{{.ID}}/perform">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="0"><input type="hidden" name="attempt" value="{{.Attempt}}">
-<p><label>Фактический результат<br><textarea name="value" required rows="3" cols="45" aria-describedby="value-hint value-error" {{if .ValueError}}aria-invalid="true"{{end}}>{{.Value}}</textarea></label></p><p id="value-hint">От 1 до 2000 символов. После подтверждения результат изменить нельзя. <span data-value-count></span></p><p id="value-error" data-value-error role="alert">{{.ValueError}}</p>
+<p><label><span class="field-label">Фактический результат</span><textarea name="value" required rows="3" cols="45" aria-describedby="value-hint value-error" {{if .ValueError}}aria-invalid="true"{{end}}>{{.Value}}</textarea></label></p><p class="field-hint" id="value-hint">От 1 до 2000 символов. После подтверждения результат изменить нельзя. <span data-value-count></span></p><p id="value-error" data-value-error role="alert">{{.ValueError}}</p>
 <button type="submit">Зафиксировать результат</button>
-</form><script src="/static/perform.js" defer></script><p><a href="{{.BackURL}}">Вернуться к карточке</a></p>
+</form><script src="/static/perform.js" defer></script><p><a class="back-link" href="{{.BackURL}}">Вернуться к карточке</a></p>
 {{end}}
