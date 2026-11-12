@@ -1,17 +1,134 @@
+{{$connection := eq .Title "Подключение"}}{{$history := or .History (eq .Title "История") (eq .Title "История анализов") (eq .Title "Локальная история анализа")}}
 <!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#087f78">
 <title>{{.Title}} — LIS</title>
 <style>
-body{margin:0;background:#f3f6fa;color:#172b40;font:17px/1.6 system-ui,sans-serif}header,main{max-width:960px;margin:auto;padding:24px}header{display:flex;gap:32px;align-items:center;flex-wrap:wrap}nav{display:flex;gap:24px;flex-wrap:wrap}a{color:#175a91;text-underline-offset:5px}article{background:white;border:1px solid #d7e1ea;border-radius:12px;padding:32px}h1{margin-top:0;line-height:1.25}.status{font-weight:600}.badge{display:inline-block;padding:4px 12px;border-radius:20px;background:#e8edf2}.badge[data-state=online]{background:#ddf4e5;color:#176135}.badge[data-state=offline]{background:#ffebe9;color:#9e2923}.field-error{color:#9e2923}
-table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #d7e1ea;padding:12px 8px}caption{text-align:left;font-weight:600}.table-scroll{overflow-x:auto}.toolbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:20px 0}dt{font-weight:600;margin-top:16px}dd{margin-left:0;overflow-wrap:anywhere}.result{background:#eef6f4;padding:20px;border-radius:8px}.muted{color:#4b5f73;font-size:14px}.comment{white-space:pre-wrap}input,select,button{font:inherit;max-width:100%;box-sizing:border-box}button{cursor:pointer;padding:8px 14px}code{overflow-wrap:anywhere}
-.connection-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.connection-summary h2{margin:0;font-size:22px;overflow-wrap:anywhere}.connection-actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.connection-details{border-top:1px solid #d7e1ea;padding-top:20px}.connection-details summary{cursor:pointer;color:#4b5f73}
+:root{--accent:#087f78;--accent-dark:#05635e;--accent-soft:#e9f6f3;--ink:#203941;--muted:#61767d;--border:#dce6e8;--surface:#fff;--canvas:#f4f7f8;--danger:#a83232}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent-dark);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+.skip-link{position:absolute;top:-100px;left:16px;z-index:2;background:white;padding:12px 20px;border-radius:8px}
+.skip-link:focus{top:12px}
+.site-header{background:var(--surface);border-bottom:1px solid var(--border)}
+.header-inner{max-width:1200px;margin:auto;padding:20px 32px;display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;flex-shrink:0}
+.brand-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:var(--accent);color:white;font-size:32px;font-weight:400;line-height:1}
+.brand-name{font-size:20px;font-weight:750;line-height:1.25;letter-spacing:.03em}
+.brand-caption{display:block;color:var(--muted);font-size:12px;font-weight:400;letter-spacing:0;margin-top:3px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:var(--muted);text-decoration:none;padding:9px 16px;border-radius:9px;font-size:14px;font-weight:600}
+nav a:hover{background:#f1f6f6;color:var(--ink)}
+nav a[aria-current=page]{background:var(--accent-soft);color:var(--accent-dark)}
+main{max-width:1200px;margin:0 auto;padding:40px 32px 64px}
+.page-connection{max-width:860px}
+article{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:36px;box-shadow:0 4px 24px #20394106}
+.page-heading{border-bottom:1px solid var(--border);padding-bottom:24px;margin-bottom:28px}
+h1{font-size:29px;font-weight:700;letter-spacing:-.025em;line-height:1.25;margin:0}
+h2{font-size:21px;line-height:1.35;margin:0 0 16px;letter-spacing:-.015em}
+p{margin:16px 0}
+.page-description{color:var(--muted);margin:10px 0 0;font-size:15px}
+.status{font-weight:600}
+.page-heading .status{margin:14px 0 0}
+.muted,.field-hint{color:var(--muted);font-size:13px}
+.field-hint{margin:8px 0 16px;max-width:620px}
+.eyebrow{color:var(--muted);font-size:12px;font-weight:600;margin:0 0 4px}
+.badge,.status-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:24px;background:#edf2f3;color:#536970;font-size:12px;font-weight:600;white-space:nowrap}
+.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
+.badge[data-state=online],.status-pill--done{background:#e6f5ed;color:#236a44}
+.badge[data-state=offline]{background:#fff0ef;color:var(--danger)}
+.status-pill--waiting{background:#fff5df;color:#815d18}
+button,.button-link{display:inline-flex;justify-content:center;align-items:center;min-height:44px;gap:8px;border:1px solid transparent;border-radius:9px;background:var(--accent);color:white;padding:10px 18px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.4;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s}
+button:hover,.button-link:hover{background:var(--accent-dark);color:white}
+button:disabled{cursor:wait;opacity:.65}
+.button-secondary{background:white;border-color:var(--border);color:var(--ink)}
+.button-secondary:hover{background:#f4f8f8;border-color:#b3c9cd;color:var(--ink)}
+.button-danger{background:white;border-color:#efd4d4;color:var(--danger)}
+.button-danger:hover{background:#fff2f1;border-color:#d5a8a8;color:var(--danger)}
+input,select,textarea{font:inherit;font-size:15px;max-width:100%;border:1px solid #c7d6da;border-radius:9px;background:white;color:var(--ink);padding:10px 12px;min-height:44px}
+input::placeholder,textarea::placeholder{color:#819399}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #087f7815;outline:none}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--danger)}
+textarea{resize:vertical;display:block;width:100%}
+input[type=radio]{accent-color:var(--accent);min-height:0;padding:0;margin:0 8px 0 0}
+.field-label{display:block;font-weight:600;font-size:14px;margin-bottom:7px}
+.form-stack{max-width:560px}
+.form-stack>p{margin:22px 0}
+.form-stack input:not([type=hidden]):not([type=radio]){display:block;width:100%}
+fieldset{border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin:24px 0}
+legend{font-size:14px;font-weight:600;padding:0 6px}
+fieldset label{display:block;margin:10px 0;font-size:14px}
+.field-error,#value-error{color:var(--danger);font-size:14px}
+#value-error:empty{display:none}
+.toolbar,.search-form{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;background:#f6f9fa;border:1px solid var(--border);border-radius:12px;padding:18px;margin:0 0 20px}
+.toolbar form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.toolbar label,.search-form label{font-weight:600;font-size:13px;display:flex;gap:7px;flex-direction:column}
+.toolbar>a{font-size:14px;margin-left:auto;padding:10px 0}
+.search-form label{flex:1;min-width:180px}
+.search-form input{width:100%}
+.search-form>a{font-size:14px;padding:10px 0}
+.list-meta{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;color:var(--muted);font-size:12px;margin:18px 0}
+.table-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+caption{text-align:left;font-size:14px;font-weight:600;padding:16px 18px;border-bottom:1px solid var(--border)}
+th,td{text-align:left;vertical-align:top;padding:16px;border-bottom:1px solid var(--border)}
+th{background:#f5f8f9;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.055em;font-weight:650}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#f9fcfc}
+td .muted{font-size:12px;display:inline-block;margin-top:4px}
+.cell-primary{font-weight:600}
+.cell-id{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:6px}
+.table-scroll a{font-weight:600}
+.table-scroll .status{font-size:12px;margin:0 0 8px}
+.table-scroll details{font-size:12px;margin-top:8px;max-width:220px}
+.table-scroll details p{overflow-wrap:anywhere}
+.empty-state{padding:32px;text-align:center;border:1px dashed #c7d9dc;border-radius:12px;color:var(--muted);background:#fafcfc}
+.pagination{display:flex;justify-content:flex-end;margin:24px 0 0}
+.back-link{display:inline-flex;margin:0 0 24px;font-size:14px;text-decoration:none;font-weight:600}
+.back-link::before{content:"←";margin-right:8px}
+.detail-grid{display:grid;grid-template-columns:190px minmax(0,1fr);margin:0 0 28px}
+.detail-grid dt,.detail-grid dd{margin:0;padding:13px 0;border-bottom:1px solid #edf1f2;overflow-wrap:anywhere}
+.detail-grid dt{font-size:13px;color:var(--muted);font-weight:500;padding-right:20px}
+.detail-grid dd{font-size:15px}
+.result{background:#f0f8f5;border:1px solid #d4eade;padding:24px;border-radius:12px;margin:28px 0}
+.result h2{color:#2e6550;font-size:18px}
+.result .detail-grid{margin:0}
+.result .detail-grid dt,.result .detail-grid dd{border-color:#dcece4}
+.local-history{border-left:3px solid var(--accent);padding:4px 0 4px 16px;margin:24px 0;font-size:14px}
+.local-history .status{margin:0 0 6px}
+code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;color:#61767d}
+.comment{white-space:pre-wrap}
+.connection-summary{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;background:#f5faf9;border:1px solid #dceee9;border-radius:13px;padding:24px}
+.connection-identity{display:flex;align-items:center;gap:14px;min-width:0}
+.clinic-symbol{display:grid;place-items:center;flex-shrink:0;background:white;border:1px solid #dceee9;border-radius:12px;width:48px;height:48px;font-size:30px;line-height:1;color:var(--accent)}
+.connection-identity>div{min-width:0}
+.connection-summary h2{margin:0;font-size:20px;overflow-wrap:anywhere}
+.key-note{color:var(--muted);font-size:13px;margin:14px 0 0}
+.connection-actions{display:flex;gap:12px;flex-wrap:wrap;margin:28px 0}
+.connection-details{border-top:1px solid var(--border);padding-top:20px}
+summary{cursor:pointer;color:var(--muted);font-size:13px}
+.connection-details dl{margin:16px 0 0}
+.connection-details dt{font-size:12px;color:var(--muted);margin-top:12px}
+.connection-details dd{margin:3px 0 0;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:700px){.header-inner{padding:16px 20px;gap:18px}nav{width:100%;gap:4px}nav a{flex:1;text-align:center;padding:9px 10px}main{padding:24px 16px 40px}article{padding:24px 20px;border-radius:14px}h1{font-size:25px}.page-heading{margin-bottom:24px;padding-bottom:20px}.connection-summary{padding:18px;gap:16px}.connection-summary h2{font-size:18px}.detail-grid{grid-template-columns:140px minmax(0,1fr)}th,td{padding:12px}.table-scroll table{min-width:680px}}
+@media(max-width:440px){.connection-actions form,.connection-actions button{width:100%}.detail-grid{display:block}.detail-grid dt{border:0;padding:14px 0 0}.detail-grid dd{padding:4px 0 14px}.toolbar form,.toolbar label,.toolbar select{width:100%}.toolbar button{flex:1}.search-form button{flex:1}.connection-summary .badge{margin-left:62px}}
+@media(prefers-reduced-motion:reduce){button,.button-link{transition:none}}
 </style>
 </head>
 <body>
-<header><strong>LIS · Лаборатория</strong><nav aria-label="Основная навигация"><a href="/connection">Подключение</a>{{if not .HideAnalysesNav}}<a href="/requests">Анализы</a>{{end}}{{if not .HideHistoryNav}}<a href="/history">История</a>{{end}}</nav></header>
-<main><article><h1>{{.Title}}</h1>{{if .Message}}<p class="status">{{.Message}}</p>{{end}}{{if .Detail}}<p>{{.Detail}}</p>{{end}}{{if .Form}}{{template "connection" .Form}}{{end}}{{if .Queue}}{{template "queue" .Queue}}{{end}}{{if .Order}}{{template "order" .Order}}{{end}}{{if .Perform}}{{template "perform" .Perform}}{{end}}{{if .CheckURL}}<p><a href="{{.CheckURL}}">Открыть анализ</a></p>{{end}}{{if .History}}{{template "history" .History}}{{end}}{{if .Recovery}}{{template "recovery" .Recovery}}{{end}}{{if .RestoreURL}}<p><a href="{{.RestoreURL}}">Восстановить историю</a></p>{{end}}</article></main>
+<a class="skip-link" href="#content">Перейти к содержимому</a>
+<header class="site-header"><div class="header-inner">
+<a class="brand" href="/connection"><span class="brand-mark" aria-hidden="true">+</span><span class="brand-name">LIS<span class="brand-caption">Лабораторная система</span></span></a>
+<nav aria-label="Основная навигация"><a href="/connection"{{if $connection}} aria-current="page"{{end}}>Подключение</a>{{if not .HideAnalysesNav}}<a href="/requests"{{if and (not $connection) (not $history)}} aria-current="page"{{end}}>Анализы</a>{{end}}{{if not .HideHistoryNav}}<a href="/history"{{if $history}} aria-current="page"{{end}}>История</a>{{end}}</nav>
+</div></header>
+<main id="content" tabindex="-1"{{if .Form}} class="page-connection"{{end}}><article>
+<div class="page-heading"><h1>{{.Title}}</h1>{{if and .Message (ne .Message .Title)}}<p class="status">{{.Message}}</p>{{end}}{{if .Detail}}<p class="page-description">{{.Detail}}</p>{{end}}</div>
+{{if .Form}}{{template "connection" .Form}}{{end}}{{if .Queue}}{{template "queue" .Queue}}{{end}}{{if .Order}}{{template "order" .Order}}{{end}}{{if .Perform}}{{template "perform" .Perform}}{{end}}{{if .CheckURL}}<p><a class="button-link button-secondary" href="{{.CheckURL}}">Открыть анализ</a></p>{{end}}{{if .History}}{{template "history" .History}}{{end}}{{if .Recovery}}{{template "recovery" .Recovery}}{{end}}{{if .RestoreURL}}<p><a class="button-link button-secondary" href="{{.RestoreURL}}">Восстановить историю</a></p>{{end}}
+</article></main>
 </body>
 </html>
