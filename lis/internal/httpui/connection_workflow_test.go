@@ -192,3 +192,25 @@ func TestReconnectWithSavedOrReplacementKey(t *testing.T) {
 		})
 	}
 }
+
+func TestConnectionIndicatorOnEveryMainPage(t *testing.T) {
+	cipher, _ := secrets.New(make([]byte, 32))
+	repo := &formRepo{c: &integration.Connection{Origin: "https://clinic.example", Name: "Клиника", ConnectedOnce: true}}
+	service := integration.NewService(repo, cipher, &workflowAuth{})
+	handler := NewHandler(Dependencies{Connections: service, Store: fakeStorage{}})
+	for _, path := range []string{"/connection", "/requests", "/history"} {
+		response := queueGET(handler, path)
+		body := response.Body.String()
+		headerEnd := strings.Index(body, "</header>")
+		if response.Code != 200 || headerEnd < 0 || !strings.Contains(body[:headerEnd], "data-connection-state") {
+			t.Fatalf("%s: connection indicator missing from header", path)
+		}
+		if strings.Count(body, "data-connection-state") != 1 || strings.Count(body, `src="/static/connection.js"`) != 1 {
+			t.Fatalf("%s: indicator or polling script missing/duplicated", path)
+		}
+		policy := response.Header().Get("Content-Security-Policy")
+		if !strings.Contains(policy, "script-src 'self'") || !strings.Contains(policy, "connect-src 'self'") {
+			t.Fatalf("%s: CSP prevents status updates", path)
+		}
+	}
+}

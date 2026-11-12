@@ -16,7 +16,10 @@ a:hover{color:var(--accent)}
 .skip-link{position:absolute;top:-100px;left:16px;z-index:2;background:white;padding:12px 20px;border-radius:8px}
 .skip-link:focus{top:12px}
 .site-header{background:var(--surface);border-bottom:1px solid var(--border)}
-.header-inner{max-width:1200px;margin:auto;padding:20px 32px;display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap}
+.header-inner{max-width:1200px;margin:auto;padding:20px 32px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:24px}
+.header-inner nav{justify-self:center}
+.header-connection{display:flex;align-items:center;gap:8px;justify-self:end}
+.header-connection-label{font-size:12px;font-weight:600;color:var(--muted)}
 .brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;flex-shrink:0}
 .brand-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:var(--accent);color:white;font-size:32px;font-weight:400;line-height:1}
 .brand-name{font-size:20px;font-weight:750;line-height:1.25;letter-spacing:.03em}
@@ -139,8 +142,9 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
 .history-details dd{font-size:13px;margin:4px 0 0;overflow-wrap:anywhere}
 @media(max-width:700px){.history-record-main{grid-template-columns:minmax(0,1fr) auto;gap:20px;padding:20px}.history-patient{grid-column:1/-1}.history-record-footer{padding:14px 20px}}
 @media(max-width:440px){.history-record-main{grid-template-columns:minmax(0,1fr);gap:16px}.history-patient{grid-column:auto}.history-open{justify-self:start}.history-details dl{grid-template-columns:minmax(0,1fr)}.history-record-footer{align-items:start}.history-source{flex-basis:100%}}
+@media(max-width:900px){.header-inner{grid-template-columns:minmax(0,1fr) auto}.header-inner nav{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:center}.header-connection{grid-column:2;grid-row:1}}
 @media(max-width:700px){.header-inner{padding:16px 20px;gap:18px}nav{width:100%;gap:4px}nav a{flex:1;text-align:center;padding:9px 10px}main{padding:24px 16px 40px}article{padding:24px 20px;border-radius:14px}h1{font-size:25px}.page-heading{margin-bottom:24px;padding-bottom:20px}.connection-summary{padding:18px;gap:16px}.connection-summary h2{font-size:18px}.detail-grid{grid-template-columns:140px minmax(0,1fr)}th,td{padding:12px}.table-scroll table{min-width:680px}}
-@media(max-width:440px){.connection-actions form,.connection-actions button{width:100%}.detail-grid{display:block}.detail-grid dt{border:0;padding:14px 0 0}.detail-grid dd{padding:4px 0 14px}.toolbar form,.toolbar label,.toolbar select{width:100%}.toolbar button{flex:1}.search-form button{flex:1}.connection-summary .badge{margin-left:62px}}
+@media(max-width:440px){.header-inner{column-gap:12px}.header-connection-label{display:none}.header-connection .badge{font-size:11px;padding:5px 8px}.brand-caption{display:none}.connection-actions form,.connection-actions button{width:100%}.detail-grid{display:block}.detail-grid dt{border:0;padding:14px 0 0}.detail-grid dd{padding:4px 0 14px}.toolbar form,.toolbar label,.toolbar select{width:100%}.toolbar button{flex:1}.search-form button{flex:1}}
 @media(prefers-reduced-motion:reduce){button,.button-link{transition:none}}
 </style>
 </head>
@@ -149,10 +153,12 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
 <header class="site-header"><div class="header-inner">
 <a class="brand" href="/connection"><span class="brand-mark" aria-hidden="true">+</span><span class="brand-name">LIS<span class="brand-caption">Лабораторная система</span></span></a>
 <nav aria-label="Основная навигация"><a href="/connection"{{if $connection}} aria-current="page"{{end}}>Подключение</a>{{if not .HideAnalysesNav}}<a href="/requests"{{if and (not $connection) (not $history)}} aria-current="page"{{end}}>Анализы</a>{{end}}{{if not .HideHistoryNav}}<a href="/history"{{if $history}} aria-current="page"{{end}}>История</a>{{end}}</nav>
+{{if .ShowConnectionStatus}}<div class="header-connection" aria-label="Связь с HIS"><span class="header-connection-label">HIS</span><span class="badge" data-connection-state data-state="pending" role="status">Проверяем связь…</span></div>{{end}}
 </div></header>
 <main id="content" tabindex="-1"{{if .Form}} class="page-connection"{{end}}><article>
 <div class="page-heading"><h1>{{.Title}}</h1>{{if and .Message (ne .Message .Title)}}<p class="status">{{.Message}}</p>{{end}}{{if .Detail}}<p class="page-description">{{.Detail}}</p>{{end}}</div>
 {{if .Form}}{{template "connection" .Form}}{{end}}{{if .Queue}}{{template "queue" .Queue}}{{end}}{{if .Order}}{{template "order" .Order}}{{end}}{{if .Perform}}{{template "perform" .Perform}}{{end}}{{if .CheckURL}}<p><a class="button-link button-secondary" href="{{.CheckURL}}">Открыть анализ</a></p>{{end}}{{if .History}}{{template "history" .History}}{{end}}{{if .Recovery}}{{template "recovery" .Recovery}}{{end}}{{if .RestoreURL}}<p><a class="button-link button-secondary" href="{{.RestoreURL}}">Восстановить историю</a></p>{{end}}
 </article></main>
+{{if or .ShowConnectionStatus .Form}}<script src="/static/connection.js" defer></script>{{end}}
 </body>
 </html>

@@ -1,6 +1,6 @@
 {{define "connection"}}
 {{if .Active}}
-<div class="connection-summary"><div class="connection-identity"><span class="clinic-symbol" aria-hidden="true">+</span><div><p class="eyebrow">Текущее подключение</p><h2>{{.Name}}</h2></div></div><span class="badge" data-connection-state data-state="pending" role="status">Проверяем связь…</span></div>
+<div class="connection-summary"><div class="connection-identity"><span class="clinic-symbol" aria-hidden="true">+</span><div><p class="eyebrow">Текущее подключение</p><h2>{{.Name}}</h2></div></div></div>
 <p class="key-note">Ключ доступа сохранён.</p>
 <div class="connection-actions">
 <form method="post" action="/connection/connect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button class="button-secondary" type="submit">Подключиться снова</button></form>
@@ -22,5 +22,4 @@
 <p><button type="submit">Подключиться</button></p>
 </form>
 {{end}}
-<script src="/static/connection.js" defer></script>
 {{end}}
