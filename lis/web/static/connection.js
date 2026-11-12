@@ -1,4 +1,20 @@
 "use strict";
+const connectionForm = document.querySelector("[data-connection-form]");
+if (connectionForm) {
+  const identity = connectionForm.elements.namedItem("identity");
+  const key = connectionForm.elements.namedItem("apiKey");
+  const field = connectionForm.querySelector("[data-key-field]");
+  function updateKeyField() {
+    const needsKey = connectionForm.dataset.hasKey !== "true" || identity.value !== "same";
+    field.hidden = !needsKey;
+    key.disabled = !needsKey;
+    key.required = needsKey;
+    if (!needsKey) key.value = "";
+  }
+  connectionForm.addEventListener("change", updateKeyField);
+  updateKeyField();
+}
+
 const connectionBadge = document.querySelector("[data-connection-state]");
 if (connectionBadge) {
   const labels = {online: "Онлайн", offline: "Нет связи", disconnected: "Отключено"};

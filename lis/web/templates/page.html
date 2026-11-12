@@ -115,6 +115,30 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
 .connection-details dl{margin:16px 0 0}
 .connection-details dt{font-size:12px;color:var(--muted);margin-top:12px}
 .connection-details dd{margin:3px 0 0;font-size:14px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+.connection-choice label{display:flex;align-items:center;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer}
+.connection-choice label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.connection-choice input{flex-shrink:0;margin:0}
+[data-key-field] p{margin:22px 0}
+.history-list{list-style:none;padding:0;margin:0;display:grid;gap:16px}
+.history-record{border:1px solid var(--border);border-radius:12px;min-width:0;background:white}
+.history-record-main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:28px;align-items:start;padding:24px}
+.history-record-main>div{min-width:0}
+.history-patient h2{margin:0;font-size:18px;overflow-wrap:anywhere}
+.history-test{margin:8px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.history-value{font-weight:650;font-size:18px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.history-date{color:var(--muted);font-size:12px;margin:12px 0 0;overflow-wrap:anywhere}
+.history-date span{display:block}
+.history-open{align-self:center}
+.history-record-footer{border-top:1px solid #edf1f2;background:#fafcfc;padding:14px 24px;border-radius:0 0 12px 12px;display:flex;gap:12px 24px;flex-wrap:wrap;align-items:baseline}
+.history-source{font-size:13px;color:var(--muted);margin:0;overflow-wrap:anywhere;flex:1;min-width:0}
+.history-details{flex:0 1 auto;max-width:100%}
+.history-details[open]{flex-basis:100%;order:1}
+.history-details dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;margin:20px 0 4px}
+.history-details dt{font-size:12px;color:var(--muted)}
+.history-details dd{font-size:13px;margin:4px 0 0;overflow-wrap:anywhere}
+@media(max-width:700px){.history-record-main{grid-template-columns:minmax(0,1fr) auto;gap:20px;padding:20px}.history-patient{grid-column:1/-1}.history-record-footer{padding:14px 20px}}
+@media(max-width:440px){.history-record-main{grid-template-columns:minmax(0,1fr);gap:16px}.history-patient{grid-column:auto}.history-open{justify-self:start}.history-details dl{grid-template-columns:minmax(0,1fr)}.history-record-footer{align-items:start}.history-source{flex-basis:100%}}
 @media(max-width:700px){.header-inner{padding:16px 20px;gap:18px}nav{width:100%;gap:4px}nav a{flex:1;text-align:center;padding:9px 10px}main{padding:24px 16px 40px}article{padding:24px 20px;border-radius:14px}h1{font-size:25px}.page-heading{margin-bottom:24px;padding-bottom:20px}.connection-summary{padding:18px;gap:16px}.connection-summary h2{font-size:18px}.detail-grid{grid-template-columns:140px minmax(0,1fr)}th,td{padding:12px}.table-scroll table{min-width:680px}}
 @media(max-width:440px){.connection-actions form,.connection-actions button{width:100%}.detail-grid{display:block}.detail-grid dt{border:0;padding:14px 0 0}.detail-grid dd{padding:4px 0 14px}.toolbar form,.toolbar label,.toolbar select{width:100%}.toolbar button{flex:1}.search-form button{flex:1}.connection-summary .badge{margin-left:62px}}
 @media(prefers-reduced-motion:reduce){button,.button-link{transition:none}}

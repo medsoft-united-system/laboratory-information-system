@@ -139,3 +139,56 @@ func TestFailedHandshakeDoesNotOpenWorkspace(t *testing.T) {
 		t.Fatal("failed handshake opened workspace")
 	}
 }
+
+func TestReconnectWithSavedOrReplacementKey(t *testing.T) {
+	for _, test := range []struct {
+		name, identity, key string
+		status              int
+		changed             bool
+	}{
+		{"saved key", "same", "", 303, false},
+		{"missing replacement", "replace", "", 200, false},
+		{"replacement key", "replace", "new-key", 303, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			cipher, _ := secrets.New(make([]byte, 32))
+			repo := &formRepo{}
+			auth := &workflowAuth{}
+			service := integration.NewService(repo, cipher, auth)
+			if err := service.SaveSettings(ctx, "https://clinic.example", "saved-key", true, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := service.Connect(ctx, 1); err != nil {
+				t.Fatal(err)
+			}
+			if err := service.Disconnect(ctx, 1); err != nil {
+				t.Fatal(err)
+			}
+			endpoint := repo.c.EndpointID
+			key := string(repo.c.Key)
+			handler := NewHandler(Dependencies{Connections: service})
+			login := queueGET(handler, "/connection")
+			cookie := login.Result().Cookies()[0]
+			values := url.Values{"csrf": {cookie.Value}, "version": {"2"}, "origin": {"https://clinic.example"}, "identity": {test.identity}, "apiKey": {test.key}}
+			request := httptest.NewRequest("POST", "/connection", strings.NewReader(values.Encode()))
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			request.AddCookie(cookie)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != test.status || repo.c.EndpointID != endpoint || (string(repo.c.Key) != key) != test.changed {
+				t.Fatalf("key mode failed: status=%d changed=%t", response.Code, string(repo.c.Key) != key)
+			}
+			if test.status == 200 {
+				if auth.tokens != 1 || repo.c.Version != 2 || !repo.c.Disconnected || !strings.Contains(response.Body.String(), "Введите новый ключ доступа") {
+					t.Fatal("empty replacement changed the connection or attempted login")
+				}
+				if strings.Contains(response.Body.String(), "data-key-field hidden") || !strings.Contains(response.Body.String(), `value="replace" checked`) {
+					t.Fatal("rejected replacement hid the field needed to correct it")
+				}
+			} else if auth.tokens != 2 || repo.c.Disconnected {
+				t.Fatal("reconnection did not use the selected key mode")
+			}
+		})
+	}
+}

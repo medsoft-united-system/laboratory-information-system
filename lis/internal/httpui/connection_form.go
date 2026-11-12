@@ -6,16 +6,18 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"laboratory-information-system/lis/internal/integration"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+
+	"laboratory-information-system/lis/internal/integration"
 )
 
 type connectionForm struct {
-	Origin, EndpointID, Name, CSRF                                     string
-	Version                                                            int64
-	HasKey, Configured, Reconnect, ConnectedOnce, Disconnected, Active bool
+	Origin, EndpointID, Name, CSRF, Identity                                     string
+	Version                                                                      int64
+	HasKey, NeedsKey, Configured, Reconnect, ConnectedOnce, Disconnected, Active bool
 }
 
 func csrfToken(w http.ResponseWriter, r *http.Request) (string, error) {
@@ -62,7 +64,18 @@ func (h handler) connectionPage(w http.ResponseWriter, r *http.Request, message 
 	if active && name == "" {
 		name = "Медицинская система"
 	}
-	content.Form = &connectionForm{Origin: view.Origin, EndpointID: view.EndpointID, Name: name, Version: view.Version, HasKey: view.HasKey, Configured: view.Configured, Reconnect: view.Reconnect, ConnectedOnce: view.ConnectedOnce, Disconnected: view.Disconnected, Active: active, CSRF: csrf}
+	identity := "same"
+	if !view.Configured {
+		identity = "new"
+	}
+	// Retain a rejected choice only while the saved settings are still unchanged.
+	if version, err := strconv.ParseInt(r.PostForm.Get("version"), 10, 64); err == nil && version == view.Version {
+		switch selected := r.PostForm.Get("identity"); selected {
+		case "same", "new", "replace":
+			identity = selected
+		}
+	}
+	content.Form = &connectionForm{Origin: view.Origin, EndpointID: view.EndpointID, Name: name, Version: view.Version, HasKey: view.HasKey, NeedsKey: !view.HasKey || identity != "same", Identity: identity, Configured: view.Configured, Reconnect: view.Reconnect, ConnectedOnce: view.ConnectedOnce, Disconnected: view.Disconnected, Active: active, CSRF: csrf}
 	content.HideAnalysesNav = !active
 	content.HideHistoryNav = !h.historyAllowed(ctx, view)
 	if active {
@@ -104,6 +117,13 @@ func (h handler) saveConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity := r.PostForm.Get("identity")
+	if identity == "replace" {
+		if strings.TrimSpace(r.PostForm.Get("apiKey")) == "" {
+			h.connectionPage(w, r, "Введите новый ключ доступа")
+			return
+		}
+		identity = "same"
+	}
 	if identity != "same" && identity != "new" {
 		http.Error(w, "Выберите клинику", 400)
 		return

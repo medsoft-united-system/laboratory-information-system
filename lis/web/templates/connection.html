@@ -8,12 +8,17 @@
 </div>
 <details class="connection-details"><summary>Сведения о подключении</summary><dl><dt>Адрес HIS</dt><dd>{{.Origin}}</dd><dt>Идентификатор HIS</dt><dd><code>{{.EndpointID}}</code></dd></dl></details>
 {{else}}
-<form class="form-stack" method="post" action="/connection">
+<form class="form-stack" data-connection-form data-has-key="{{.HasKey}}" method="post" action="/connection">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">
+{{if .Configured}}<fieldset class="connection-choice"><legend>Куда подключаемся?</legend>
+<label><input type="radio" name="identity" value="same"{{if eq .Identity "same"}} checked{{end}}> Та же клиника{{if .HasKey}} — сохранённый ключ{{end}}</label>
+{{if .HasKey}}<label><input type="radio" name="identity" value="replace"{{if eq .Identity "replace"}} checked{{end}}> Та же клиника — заменить ключ</label>{{end}}
+<label><input type="radio" name="identity" value="new"{{if eq .Identity "new"}} checked{{end}}> Другая клиника</label>
+</fieldset>{{else}}<input type="hidden" name="identity" value="new">{{end}}
 <p><label><span class="field-label">Название клиники</span><input name="name" value="{{.Name}}" maxlength="80" placeholder="Например, Городская клиника" size="45"></label></p>
 <p><label><span class="field-label">Адрес HIS</span><input name="origin" type="url" required value="{{.Origin}}" placeholder="https://his.example" size="45"></label></p>
-<p><label><span class="field-label">Ключ доступа</span><input name="apiKey" type="password" autocomplete="new-password" maxlength="8192" {{if not .HasKey}}required{{end}} size="45"></label>{{if .HasKey}}<span class="field-hint">Ключ сохранён. Оставьте поле пустым, чтобы использовать его.</span>{{end}}</p>
-{{if .Configured}}<fieldset><legend>Куда подключаемся?</legend><label><input type="radio" name="identity" value="same" checked> Та же клиника</label><label><input type="radio" name="identity" value="new"> Другая клиника — нужен её ключ доступа</label></fieldset>{{else}}<input type="hidden" name="identity" value="new">{{end}}
+<div data-key-field{{if not .NeedsKey}} hidden{{end}}><p><label><span class="field-label">Ключ доступа</span><input name="apiKey" type="password" autocomplete="new-password" maxlength="8192" {{if .NeedsKey}}required{{else}}disabled{{end}} size="45"></label></p></div>
+{{if .HasKey}}<noscript><p><label><span class="field-label">Новый ключ доступа, если требуется</span><input name="apiKey" type="password" autocomplete="new-password" maxlength="8192" size="45"></label><span class="field-hint">Для той же клиники оставьте поле пустым. Для другой введите её ключ.</span></p></noscript>{{end}}
 <p><button type="submit">Подключиться</button></p>
 </form>
 {{end}}
