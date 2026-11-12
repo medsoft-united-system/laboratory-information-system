@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type Service struct {
@@ -27,7 +29,7 @@ func (s *Service) View(ctx context.Context) (View, error) {
 	if c == nil {
 		return View{}, nil
 	}
-	return View{Configured: true, EndpointID: c.EndpointID, Origin: c.Origin, Version: c.Version, HasKey: len(c.Key) > 0, Reconnect: c.Reconnect}, nil
+	return View{Configured: true, EndpointID: c.EndpointID, Origin: c.Origin, Version: c.Version, HasKey: len(c.Key) > 0, Reconnect: c.Reconnect, Name: c.Name, ConnectedOnce: c.ConnectedOnce, Disconnected: c.Disconnected}, nil
 }
 
 func newID() string {
@@ -51,9 +53,22 @@ func clearTokens(c *Connection) {
 
 // SaveSettings creates a new identity only when explicitly selected by the operator.
 func (s *Service) SaveSettings(ctx context.Context, address, key string, newHIS bool, version int64) error {
+	return s.saveSettings(ctx, address, key, "", newHIS, version)
+}
+func (s *Service) SaveSettingsNamed(ctx context.Context, address, key, name string, newHIS bool, version int64) error {
+	name = strings.TrimSpace(name)
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 80 || strings.ContainsAny(name, "\x00\r\n") {
+		return fmt.Errorf("Название подключения должно быть не длиннее 80 символов")
+	}
+	return s.saveSettings(ctx, address, key, name, newHIS, version)
+}
+func (s *Service) saveSettings(ctx context.Context, address, key, name string, newHIS bool, version int64) error {
 	origin, err := ParseOrigin(address)
 	if err != nil {
 		return err
+	}
+	if key != "" && strings.TrimSpace(key) == "" {
+		return fmt.Errorf("Введите ключ доступа")
 	}
 	if len(key) > 8192 {
 		return fmt.Errorf("API key превышает допустимую длину")
@@ -76,8 +91,23 @@ func (s *Service) SaveSettings(ctx context.Context, address, key string, newHIS 
 				return fmt.Errorf("Для нового подключения нужен API key")
 			}
 			c = &Connection{ID: newID(), EndpointID: newID(), Version: nextVersion}
+		} else if c.Origin == origin.String() && key == "" {
+			if name != "" && name != c.Name {
+				c.Name = name
+				return session.Save(ctx, c, false)
+			}
+			return nil
 		} else {
 			c.Version++
+		}
+		if name != "" {
+			c.Name = name
+		} else if c.Name == "" {
+			parsed, _ := url.Parse(origin.String())
+			c.Name = parsed.Hostname()
+			if utf8.RuneCountInString(c.Name) > 80 {
+				c.Name = "Медицинская система"
+			}
 		}
 		c.Origin = origin.String()
 		if key != "" {
@@ -146,7 +176,16 @@ func (s *Service) Connect(ctx context.Context, version int64) error {
 		if err = s.saveTokens(ctx, session, c, tokens); err != nil {
 			return err
 		}
-		return s.auth.Probe(ctx, origin, tokens.Access)
+		if err = s.auth.Probe(ctx, origin, tokens.Access); err != nil {
+			clearTokens(c)
+			if saveErr := session.Save(ctx, c, false); saveErr != nil {
+				return saveErr
+			}
+			return err
+		}
+		c.Disconnected = false
+		c.ConnectedOnce = true
+		return session.Save(ctx, c, false)
 	})
 }
 
@@ -179,7 +218,7 @@ func (s *Service) Access(ctx context.Context, snapshot Snapshot) (string, error)
 		if c.EndpointID != snapshot.EndpointID || c.Version != snapshot.Version || c.Origin != snapshot.Origin.String() {
 			return ErrChanged
 		}
-		if c.Reconnect {
+		if c.Reconnect || c.Disconnected {
 			return ErrReconnect
 		}
 		if c.AccessExpires.After(s.now().Add(30 * time.Second)) {
@@ -218,4 +257,62 @@ func (s *Service) Access(ctx context.Context, snapshot Snapshot) (string, error)
 		return nil
 	})
 	return access, err
+}
+
+// Disconnect invalidates outstanding forms but preserves local history and the saved key.
+func (s *Service) Disconnect(ctx context.Context, version int64) error {
+	return s.repo.WithLock(ctx, func(session Session) error {
+		c, err := session.Current(ctx)
+		if err != nil {
+			return err
+		}
+		if c == nil {
+			return ErrNotConfigured
+		}
+		if c.Version != version {
+			return ErrChanged
+		}
+		if c.Disconnected {
+			return nil
+		}
+		c.Version++
+		c.Disconnected = true
+		clearTokens(c)
+		return session.Save(ctx, c, false)
+	})
+}
+
+// Status never logs in with the API key. Access may perform its normal one-time refresh.
+func (s *Service) Status(ctx context.Context) Status {
+	state := Status{State: "disconnected", CheckedAt: s.now().UTC()}
+	view, err := s.View(ctx)
+	if err != nil {
+		state.State = "offline"
+		return state
+	}
+	if !view.Configured || view.Disconnected || !view.ConnectedOnce {
+		return state
+	}
+	state.State = "offline"
+	snapshot, err := s.Snapshot(ctx)
+	if err != nil {
+		return state
+	}
+	access, err := s.Access(ctx, snapshot)
+	if err != nil {
+		return state
+	}
+	if s.auth.Probe(ctx, snapshot.Origin, access) == nil {
+		state.State = "online"
+	}
+	current, err := s.View(ctx)
+	if err != nil {
+		state.State = "offline"
+	} else if current.Disconnected || !current.ConnectedOnce {
+		state.State = "disconnected"
+	} else if current.EndpointID != snapshot.EndpointID || current.Version != snapshot.Version {
+		state.State = "offline"
+	}
+	state.CheckedAt = s.now().UTC()
+	return state
 }

@@ -2,6 +2,7 @@
 import http.cookiejar
 from html.parser import HTMLParser
 import importlib.util
+import json
 from pathlib import Path
 import ssl
 import urllib.error
@@ -118,12 +119,14 @@ class Browser:
     def configure(self, key, identity='new'):
         self.secrets.add(key)
         page, _, _ = self.request('/connection')
+        if any(form['action'] == '/connection/disconnect' for form in page.forms):
+            self.request('/connection/disconnect', page.form('/connection/disconnect'), expected=303)
+            page, _, _ = self.request('/connection')
         values = page.form('/connection')
-        values.update(origin='https://his-api:5201', apiKey=key, identity=identity)
+        values.update(origin='https://his-api:5201', apiKey=key, identity=identity, name='Учебная клиника')
         self.request('/connection', values, expected=303)
-        page, _, _ = self.request('/connection')
-        _, body, _ = self.request('/connection/check', page.form('/connection/check'))
-        if 'Проверка HIS и FHIR R5 успешна' not in body:
+        _, body, _ = self.request('/connection/status')
+        if json.loads(body)['state'] != 'online':
             raise ValueError('LIS did not confirm the real HIS connection.')
 
     def perform_form(self, order_id):

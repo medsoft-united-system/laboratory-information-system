@@ -149,3 +149,31 @@ func TestRechecksBeforePOST(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryFormDoesNotRenewOrConsumeAttempt(t *testing.T) {
+	reader := fixture()
+	writer := &writeStub{}
+	service := NewService(reader, writer, &historyStub{})
+	form, _ := service.Open(context.Background(), reader.details.Order.ID, nil)
+	retry, err := service.Retry(context.Background(), form.Attempt, reader.details.Order.ID)
+	if err != nil || retry.Attempt != form.Attempt || retry.Details.Order.ID != reader.details.Order.ID {
+		t.Fatalf("retry form: %v", err)
+	}
+	if _, err = service.Perform(context.Background(), form.Attempt, reader.details.Order.ID, "5.6"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.Retry(context.Background(), form.Attempt, reader.details.Order.ID); !errors.Is(err, ErrAttempt) {
+		t.Fatal("used attempt reopened")
+	}
+	form, _ = service.Open(context.Background(), reader.details.Order.ID, nil)
+	if _, err = service.Retry(context.Background(), form.Attempt, "other"); !errors.Is(err, ErrAttempt) {
+		t.Fatal("wrong route reopened")
+	}
+	service.now = func() time.Time { return time.Now().Add(time.Hour) }
+	if _, err = service.Retry(context.Background(), form.Attempt, reader.details.Order.ID); !errors.Is(err, ErrAttempt) {
+		t.Fatal("expired attempt reopened")
+	}
+	if writer.calls.Load() != 1 {
+		t.Fatal("redisplay sent an extra POST")
+	}
+}

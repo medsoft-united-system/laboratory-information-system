@@ -69,7 +69,7 @@ func TestRecoveryHTTPOnlyReadsHIS(t *testing.T) {
 					t.Fatal("repeated recovery not idempotent")
 				}
 			} else if mode == "recover database" {
-				if response.Code != 503 || archive.calls != 1 || !strings.Contains(response.Body.String(), "история LIS не сохранена") {
+				if response.Code != 503 || archive.calls != 1 || !strings.Contains(response.Body.String(), "Не удалось сохранить результат в истории") {
 					t.Fatal("restore DB failure hidden")
 				}
 			} else if response.Code < 400 || archive.calls != 0 {
@@ -88,7 +88,7 @@ func TestRecoveryHTTPOnlyReadsHIS(t *testing.T) {
 			if err = test.service.SaveSettings(context.Background(), "https://different.invalid", "key", true, 1); err != nil {
 				t.Fatal(err)
 			}
-			if response = submit(true); response.Code != 409 || test.medical.Load() != before {
+			if response = submit(true); response.Code != 303 || response.Header().Get("Location") != "/connection" || test.medical.Load() != before {
 				t.Fatal("recovery read a different HIS")
 			}
 		})

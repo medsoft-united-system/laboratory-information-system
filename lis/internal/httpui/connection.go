@@ -11,6 +11,9 @@ func (h handler) registerConnection(mux *http.ServeMux) {
 	if h.integration != nil {
 		mux.HandleFunc("POST /connection", h.saveConnection)
 		mux.HandleFunc("POST /connection/check", h.checkConnection)
+		mux.HandleFunc("POST /connection/connect", h.checkConnection)
+		mux.HandleFunc("POST /connection/disconnect", h.disconnectConnection)
+		mux.HandleFunc("GET /connection/status", h.connectionStatus)
 	}
 
 }
@@ -28,8 +31,8 @@ func (h handler) loadConnection(w http.ResponseWriter, r *http.Request, content 
 		return false
 	}
 	if exists {
-		content.Message = "Настройки подключения сохранены"
-		content.Detail = "Проверить связь можно на странице подключения. Загрузка назначений появится на следующем этапе."
+		content.Message = "Подключение подготовлено"
+		content.Detail = "Настройте подключение к клинике."
 	}
 	return true
 }

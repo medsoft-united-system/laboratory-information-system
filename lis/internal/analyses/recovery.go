@@ -8,9 +8,9 @@ import (
 	"laboratory-information-system/lis/internal/requests"
 )
 
-const ErrNoResult problem = "Результат в HIS не найден. Исход прежней отправки не подтверждён; повторная отправка не выполнена"
-const ErrRestore problem = "Результат прочитан из HIS, но история LIS не сохранена. Можно повторить восстановление через GET"
-const ErrHistoryConflict problem = "Локальная история содержит другой результат этого назначения. Данные не изменены"
+const ErrNoResult problem = "Результат пока не найден в клинике. Попробуйте позже."
+const ErrRestore problem = "Не удалось сохранить результат в истории. Попробуйте восстановить его позже."
+const ErrHistoryConflict problem = "В истории уже есть другой результат этого анализа. Обратитесь к администратору."
 
 type RecoveryReader interface {
 	RecoveryDetails(context.Context, string, *integration.Snapshot) (requests.Details, error)

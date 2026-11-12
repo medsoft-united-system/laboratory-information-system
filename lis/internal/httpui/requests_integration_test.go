@@ -306,16 +306,16 @@ func TestRequestsUIFailuresNeverShowAStaleQueue(t *testing.T) {
 		mode, path, want string
 		status           int
 	}{
-		{"unconfigured", "/requests", "Подключение к HIS не настроено", 200},
-		{"empty", "/requests", "Нет назначений", 200},
+		{"unconfigured", "/requests", "", 303},
+		{"empty", "/requests", "Нет анализов", 200},
 		{"offline", "/requests", "HIS недоступна", 503},
-		{"unauthorized", "/requests", "401", 502},
-		{"forbidden", "/requests", "403", 502},
-		{"external next", "/requests", "Нарушение контракта", 502},
+		{"unauthorized", "/requests", "Доступ к клинике прерван", 502},
+		{"forbidden", "/requests", "Доступ к анализам запрещён", 502},
+		{"external next", "/requests", "Клиника вернула несогласованные данные", 502},
 		{"missing patient", "/requests/" + requestID, "пациент (404)", 502},
 		{"missing doctor", "/requests/" + requestID, "назначивший врач (404)", 502},
-		{"missing result", "/requests/" + requestID, "Нарушение контракта", 502},
-		{"many results", "/requests/" + requestID, "Нарушение контракта", 502},
+		{"missing result", "/requests/" + requestID, "Клиника вернула несогласованные данные", 502},
+		{"many results", "/requests/" + requestID, "Клиника вернула несогласованные данные", 502},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			test := setupQueue(t, tc.mode)
@@ -364,7 +364,7 @@ func TestRequestsUINavigationAndEscaping(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{card, next} {
-		if r := queueGET(test.handler, path); r.Code != 409 || !strings.Contains(r.Body.String(), "Настройки HIS изменились") {
+		if r := queueGET(test.handler, path); r.Code != 303 || r.Header().Get("Location") != "/connection" {
 			t.Fatal("stale connection link accepted")
 		}
 	}

@@ -15,17 +15,18 @@ import (
 )
 
 type page struct {
-	Title      string
-	Message    string
-	Detail     string
-	Form       *connectionForm
-	Queue      *queueView
-	Order      *orderView
-	Perform    *performView
-	CheckURL   string
-	History    *historyView
-	Recovery   *recoveryView
-	RestoreURL string
+	HideAnalysesNav, HideHistoryNav bool
+	Title                           string
+	Message                         string
+	Detail                          string
+	Form                            *connectionForm
+	Queue                           *queueView
+	Order                           *orderView
+	Perform                         *performView
+	CheckURL                        string
+	History                         *historyView
+	Recovery                        *recoveryView
+	RestoreURL                      string
 }
 
 // Storage supplies local data; no operation depends on HIS availability.
@@ -36,14 +37,15 @@ type Storage interface {
 }
 
 type handler struct {
-	store       Storage
-	template    *template.Template
-	integration *integration.Service
-	requests    *requests.Service
-	navigation  navigation
-	analyses    *analyses.Service
-	archive     analyses.Archive
-	recovery    *analyses.Recovery
+	store         Storage
+	template      *template.Template
+	integration   *integration.Service
+	requests      *requests.Service
+	navigation    navigation
+	analyses      *analyses.Service
+	archive       analyses.Archive
+	historyLookup analyses.HistoryLookup
+	recovery      *analyses.Recovery
 }
 
 type Dependencies struct {
@@ -53,12 +55,13 @@ type Dependencies struct {
 	NavigationCipher integration.Cipher
 	Analyses         *analyses.Service
 	Archive          analyses.Archive
+	HistoryLookup    analyses.HistoryLookup
 	Recovery         *analyses.Recovery
 }
 
 // NewHandler registers pages with explicit instance-local dependencies.
 func NewHandler(deps Dependencies) http.Handler {
-	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, recovery: deps.Recovery, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
+	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, historyLookup: deps.HistoryLookup, recovery: deps.Recovery, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/connection", http.StatusSeeOther) })
 	h.registerHealth(mux)
@@ -69,7 +72,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	h.registerPerform(mux)
 	h.registerRecovery(mux)
 	mux.Handle("GET /static/perform.js", web.StaticHandler())
-	return http.NewCrossOriginProtection().Handler(mux)
+	mux.Handle("GET /static/connection.js", web.StaticHandler())
+	return http.NewCrossOriginProtection().Handler(h.requireConnection(mux))
 }
 
 func (h handler) render(w http.ResponseWriter, content page) {
@@ -86,8 +90,8 @@ func (h handler) renderStatus(w http.ResponseWriter, content page, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	policy := "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-	if content.Perform != nil {
-		policy += "; script-src 'self'"
+	if content.Perform != nil || content.Form != nil {
+		policy += "; script-src 'self'; connect-src 'self'"
 	}
 	w.Header().Set("Content-Security-Policy", policy)
 	w.WriteHeader(status)

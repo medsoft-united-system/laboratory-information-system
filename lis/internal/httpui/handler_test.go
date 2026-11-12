@@ -12,7 +12,7 @@ import (
 
 func TestPages(t *testing.T) {
 	for _, tc := range []struct{ path, want string }{
-		{"/connection", "Подключение к HIS"},
+		{"/connection", "Подключение"},
 		{"/requests", "Подключение к HIS не настроено"},
 		{"/history", "История пока пуста"},
 	} {
@@ -89,7 +89,7 @@ func TestDatabaseStates(t *testing.T) {
 	}{
 		{"ready", "/health/ready", "", fakeStorage{}, 204},
 		{"offline", "/health/ready", "unavailable", fakeStorage{err: errors.New("private database details")}, 503},
-		{"configured", "/connection", "Настройки подключения сохранены", fakeStorage{configured: true}, 200},
+		{"configured", "/connection", "Подключение подготовлено", fakeStorage{configured: true}, 200},
 		{"empty history", "/history", "История пока пуста", fakeStorage{}, 200},
 		{"saved history", "/history", "В истории есть завершённые анализы", fakeStorage{count: 1}, 200},
 		{"history failure", "/history", "Хранилище истории недоступно", fakeStorage{err: errors.New("private database details")}, 503},

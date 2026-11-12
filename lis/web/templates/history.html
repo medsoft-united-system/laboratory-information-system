@@ -1,10 +1,10 @@
 {{define "history"}}
 <form method="get" action="/history"><label>Поиск по локальной истории <input name="q" value="{{.Search}}" size="30" maxlength="200"></label> <button type="submit">Найти</button> <a href="/history">Сбросить</a></form>
-{{if .Rows}}<div class="table-scroll"><table><caption>Сохранённые результаты</caption><thead><tr><th>Пациент</th><th>Анализ</th><th>Результат</th><th>Дата фиксации</th><th>Карточка</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Patient}}</td><td>{{.Test}}</td><td>{{.Value}}</td><td>{{.Issued}}</td><td><a href="{{.URL}}">Открыть</a></td></tr>{{end}}</tbody></table></div>{{else}}<p>По заданным условиям записей нет.</p>{{end}}
+{{if .Rows}}<div class="table-scroll"><table><caption>Сохранённые результаты</caption><thead><tr><th>Пациент</th><th>Анализ</th><th>Результат</th><th>Дата результата</th><th>Сохранено</th><th>Клиника</th><th>Карточка</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Patient}}</td><td>{{.Test}}</td><td>{{.Value}}</td><td>{{.Issued}}</td><td>{{.Saved}}</td><td>{{if .Connection}}{{.Connection}}{{else}}Клиника{{end}}<br><span class="muted">{{.Origin}}</span><details><summary>Номера документов</summary><p>Подключение: <code>{{.EndpointID}}</code><br>Анализ: <code>{{.OrderID}}</code><br>Результат: <code>{{.ResultID}}</code></p></details></td><td><a href="{{.URL}}">Открыть</a></td></tr>{{end}}</tbody></table></div>{{else}}<p>По заданным условиям записей нет.</p>{{end}}
 {{if .Next}}<p><a rel="next" href="{{.Next}}">Следующая страница</a></p>{{end}}
 {{end}}
 {{define "recovery"}}
 <p>Назначение: <code>{{.ID}}</code></p>
-<p>Проверка читает результат из HIS через GET. Если найден один согласованный результат, он сохраняется в локальной истории. Повторное действие не изменяет существующую запись.</p>
-<form method="post" action="/requests/{{.ID}}/recover"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="0"><input type="hidden" name="state" value="{{.State}}"><button type="submit">Проверить результат / восстановить историю</button></form>
+<p>Сохранённый в клинике результат будет добавлен в вашу историю.</p>
+<form method="post" action="/requests/{{.ID}}/recover"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="0"><input type="hidden" name="state" value="{{.State}}"><button type="submit">Восстановить историю</button></form>
 {{end}}

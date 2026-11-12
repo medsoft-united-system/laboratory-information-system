@@ -17,6 +17,8 @@ type orderView struct {
 	Authored, Status, Value, Issued, BackURL string
 	HistoricalDoctor, Completed              bool
 	PerformURL                               string
+	History                                  localHistoryView
+	Connection                               string
 }
 
 func (h handler) registerRequestDetails(mux *http.ServeMux) {
@@ -59,6 +61,7 @@ func (h handler) requestDetails(w http.ResponseWriter, r *http.Request) {
 		h.requestsError(w, err)
 		return
 	}
+	restoreURL := ""
 	view := &orderView{
 		ID: details.Order.ID, Patient: details.Patient.Name, PatientID: details.Patient.ID,
 		BirthDate: birthDate(details.Patient.BirthDate), Gender: gender(details.Patient.Gender),
@@ -79,12 +82,17 @@ func (h handler) requestDetails(w http.ResponseWriter, r *http.Request) {
 		}
 		view.PerformURL = "/requests/" + details.Order.ID + "/perform?" + url.Values{"state": {token}}.Encode()
 	}
+	if details.Order.Status == "completed" {
+		view.History = h.localHistory(ctx, details.Snapshot, []string{details.Order.ID})[details.Order.ID]
+		restoreURL = view.History.RestoreURL
+		view.History.RestoreURL = ""
+	}
 	if details.Result != nil {
 		view.Value = details.Result.Value
 		view.Issued = displayTime(details.Result.IssuedAt)
 		view.ResultID = details.Result.ID
 	}
-	h.render(w, page{Title: "Карточка анализа", Message: view.Status, Detail: "Назначение, пациент и врач получены из HIS.", Order: view, RestoreURL: h.recoveryURL(details.Order.ID, details.Snapshot)})
+	h.render(w, page{Title: "Анализ", Message: view.Status, Detail: "", Order: view, RestoreURL: restoreURL})
 }
 func displayTime(value time.Time) string { return value.UTC().Format("02.01.2006 15:04:05 UTC") }
 func birthDate(value string) string {

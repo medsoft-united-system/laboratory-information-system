@@ -119,6 +119,19 @@ func (h *fakeHIS) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/fhir/ServiceRequest":
+		var order map[string]any
+		json.Unmarshal(fixture(h.t, "service-request-active.json"), &order)
+		h.mu.Lock()
+		if h.observation != nil {
+			order["status"] = "completed"
+		}
+		h.mu.Unlock()
+		entries := []any{}
+		if r.URL.Query().Get("status") == order["status"] {
+			entries = append(entries, map[string]any{"fullUrl": h.server.URL + "/fhir/ServiceRequest/" + orderID, "search": map[string]any{"mode": "match"}, "resource": order})
+		}
+		h.reply(w, 200, map[string]any{"resourceType": "Bundle", "type": "searchset", "link": []any{map[string]any{"relation": "self", "url": h.server.URL + r.URL.RequestURI()}}, "entry": entries})
 	case "/fhir/ServiceRequest/" + orderID:
 		if h.gate != nil {
 			if h.gateReads.Add(1) == 2 {

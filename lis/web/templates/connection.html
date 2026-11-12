@@ -1,0 +1,21 @@
+{{define "connection"}}
+{{if .Active}}
+<div class="connection-summary"><h2>{{.Name}}</h2><span class="badge" data-connection-state data-state="pending" role="status">Проверяем связь…</span></div>
+<p class="muted">Ключ доступа сохранён.</p>
+<div class="connection-actions">
+<form method="post" action="/connection/connect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button type="submit">Подключиться снова</button></form>
+<form method="post" action="/connection/disconnect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}"><button type="submit">Отключиться</button></form>
+</div>
+<details class="connection-details"><summary>Сведения о подключении</summary><dl><dt>Адрес HIS</dt><dd>{{.Origin}}</dd><dt>Идентификатор HIS</dt><dd><code>{{.EndpointID}}</code></dd></dl></details>
+{{else}}
+<form method="post" action="/connection">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">
+<p><label>Название клиники<br><input name="name" value="{{.Name}}" maxlength="80" placeholder="Например, Городская клиника" size="45"></label></p>
+<p><label>Адрес HIS<br><input name="origin" type="url" required value="{{.Origin}}" placeholder="https://his.example" size="45"></label></p>
+<p><label>Ключ доступа {{if .HasKey}}(ключ сохранён; можно оставить поле пустым){{end}}<br><input name="apiKey" type="password" autocomplete="new-password" maxlength="8192" {{if not .HasKey}}required{{end}} size="45"></label></p>
+{{if .Configured}}<fieldset><legend>Куда подключаемся?</legend><label><input type="radio" name="identity" value="same" checked> Та же клиника</label><br><label><input type="radio" name="identity" value="new"> Другая клиника — нужен её ключ доступа</label></fieldset>{{else}}<input type="hidden" name="identity" value="new">{{end}}
+<p><button type="submit">Подключиться</button></p>
+</form>
+{{end}}
+<script src="/static/connection.js" defer></script>
+{{end}}

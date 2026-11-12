@@ -58,3 +58,24 @@ func TestLocalHistorySearchPagingAndValidation(t *testing.T) {
 		t.Fatal("history allows edits")
 	}
 }
+
+type multiSourceHistory struct{ historyArchive }
+
+func (a *multiSourceHistory) List(context.Context, analyses.HistoryQuery) (analyses.HistoryPage, error) {
+	d := requests.Details{Patient: requests.Patient{Name: "Тестовый пациент"}, Order: requests.Order{ID: "11111111-1111-4111-8111-111111111111", Name: "Глюкоза"}, Result: &requests.Result{ID: "44444444-4444-4444-8444-444444444444", Value: "5.6"}}
+	return analyses.HistoryPage{Records: []analyses.Record{
+		{ID: "66666666-6666-4666-8666-666666666666", EndpointID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ConnectionName: "Клиника А", Details: d, SavedAt: time.Now()},
+		{ID: "77777777-7777-4777-8777-777777777777", EndpointID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", ConnectionName: "Клиника Б", Details: d, SavedAt: time.Now()},
+	}}, nil
+}
+func TestIdenticalClinicalDataFromDifferentConnectionsRemainsDistinguishable(t *testing.T) {
+	response := queueGET(NewHandler(Dependencies{Archive: &multiSourceHistory{}}), "/history")
+	for _, text := range []string{"Клиника А", "Клиника Б", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "Дата результата", "Сохранено"} {
+		if !strings.Contains(response.Body.String(), text) {
+			t.Fatalf("history source missing %s", text)
+		}
+	}
+	if strings.Count(response.Body.String(), "Тестовый пациент") != 2 || strings.Count(response.Body.String(), "/history/66666666-6666-4666-8666-666666666666") != 1 || strings.Count(response.Body.String(), "/history/77777777-7777-4777-8777-777777777777") != 1 {
+		t.Fatal("history repeated or merged distinct records")
+	}
+}

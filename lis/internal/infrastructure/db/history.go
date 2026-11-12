@@ -66,7 +66,7 @@ func (s *Store) Get(ctx context.Context, id string) (analyses.Record, error) {
 	}
 	var record analyses.Record
 	var order, patient, doctor, result []byte
-	err := s.pool.QueryRow(ctx, `SELECT id::text,his_endpoint_id::text,saved_at,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot FROM completed_analyses WHERE id=$1`, id).Scan(&record.ID, &record.EndpointID, &record.SavedAt, &order, &patient, &doctor, &result)
+	err := s.pool.QueryRow(ctx, `SELECT h.id::text,h.his_endpoint_id::text,h.saved_at,h.service_request_snapshot,h.patient_snapshot,h.practitioner_snapshot,h.observation_snapshot,c.display_name,c.his_origin FROM completed_analyses h JOIN integration_connections c ON c.his_endpoint_id=h.his_endpoint_id WHERE h.id=$1`, id).Scan(&record.ID, &record.EndpointID, &record.SavedAt, &order, &patient, &doctor, &result, &record.ConnectionName, &record.Origin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return analyses.Record{}, analyses.ErrNotFound
 	}
@@ -92,7 +92,7 @@ func (s *Store) List(ctx context.Context, q analyses.HistoryQuery) (analyses.His
 		return analyses.HistoryPage{}, errors.New("invalid history query")
 	}
 	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(q.Search)) + "%"
-	rows, err := s.pool.Query(ctx, `SELECT id::text,his_endpoint_id::text,saved_at,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot FROM completed_analyses WHERE ($1='' OR patient_name ILIKE $2 OR test_name ILIKE $2 OR loinc_code ILIKE $2 OR result_value ILIKE $2 OR service_request_id::text ILIKE $2 OR observation_id::text ILIKE $2 OR his_endpoint_id::text ILIKE $2) AND ($3::timestamptz IS NULL OR (saved_at,id)<($3::timestamptz,$4::uuid)) ORDER BY saved_at DESC,id DESC LIMIT $5`, strings.TrimSpace(q.Search), pattern, nullableTime(q.Before), nullableID(q), q.Limit+1)
+	rows, err := s.pool.Query(ctx, `SELECT h.id::text,h.his_endpoint_id::text,h.saved_at,h.service_request_snapshot,h.patient_snapshot,h.practitioner_snapshot,h.observation_snapshot,c.display_name,c.his_origin FROM completed_analyses h JOIN integration_connections c ON c.his_endpoint_id=h.his_endpoint_id WHERE ($1='' OR patient_name ILIKE $2 OR test_name ILIKE $2 OR loinc_code ILIKE $2 OR result_value ILIKE $2 OR service_request_id::text ILIKE $2 OR observation_id::text ILIKE $2 OR h.his_endpoint_id::text ILIKE $2) AND ($3::timestamptz IS NULL OR (h.saved_at,h.id)<($3::timestamptz,$4::uuid)) ORDER BY h.saved_at DESC,h.id DESC LIMIT $5`, strings.TrimSpace(q.Search), pattern, nullableTime(q.Before), nullableID(q), q.Limit+1)
 	if err != nil {
 		return analyses.HistoryPage{}, errors.New("history unavailable")
 	}
@@ -101,7 +101,7 @@ func (s *Store) List(ctx context.Context, q analyses.HistoryQuery) (analyses.His
 	for rows.Next() {
 		var r analyses.Record
 		var order, patient, doctor, result []byte
-		if rows.Scan(&r.ID, &r.EndpointID, &r.SavedAt, &order, &patient, &doctor, &result) != nil {
+		if rows.Scan(&r.ID, &r.EndpointID, &r.SavedAt, &order, &patient, &doctor, &result, &r.ConnectionName, &r.Origin) != nil {
 			return analyses.HistoryPage{}, errors.New("history unavailable")
 		}
 		if len(page.Records) == q.Limit {

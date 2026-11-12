@@ -23,7 +23,7 @@ type rowQuerier interface {
 func currentConnection(ctx context.Context, q rowQuerier) (*integration.Connection, error) {
 	c := new(integration.Connection)
 	var accessExpires, refreshExpires *time.Time
-	err := q.QueryRow(ctx, `SELECT id::text,his_endpoint_id::text,his_origin,configuration_version,api_key_ciphertext,access_token_ciphertext,refresh_token_ciphertext,access_expires_at,refresh_expires_at,requires_reconnection FROM integration_connections WHERE is_current`).Scan(&c.ID, &c.EndpointID, &c.Origin, &c.Version, &c.Key, &c.Access, &c.Refresh, &accessExpires, &refreshExpires, &c.Reconnect)
+	err := q.QueryRow(ctx, `SELECT id::text,his_endpoint_id::text,his_origin,configuration_version,api_key_ciphertext,access_token_ciphertext,refresh_token_ciphertext,access_expires_at,refresh_expires_at,requires_reconnection,display_name,connected_once,is_disconnected FROM integration_connections WHERE is_current`).Scan(&c.ID, &c.EndpointID, &c.Origin, &c.Version, &c.Key, &c.Access, &c.Refresh, &accessExpires, &refreshExpires, &c.Reconnect, &c.Name, &c.ConnectedOnce, &c.Disconnected)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -86,7 +86,7 @@ func (s connectionSession) Save(ctx context.Context, c *integration.Connection, 
 			return errors.New("Не удалось сохранить настройки")
 		}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO integration_connections(id,his_endpoint_id,his_origin,configuration_version,api_key_ciphertext,access_token_ciphertext,refresh_token_ciphertext,access_expires_at,refresh_expires_at,requires_reconnection,is_current) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true) ON CONFLICT(id) DO UPDATE SET his_origin=EXCLUDED.his_origin,configuration_version=EXCLUDED.configuration_version,api_key_ciphertext=EXCLUDED.api_key_ciphertext,access_token_ciphertext=EXCLUDED.access_token_ciphertext,refresh_token_ciphertext=EXCLUDED.refresh_token_ciphertext,access_expires_at=EXCLUDED.access_expires_at,refresh_expires_at=EXCLUDED.refresh_expires_at,requires_reconnection=EXCLUDED.requires_reconnection,updated_at=now()`, c.ID, c.EndpointID, c.Origin, c.Version, c.Key, c.Access, c.Refresh, nullableTime(c.AccessExpires), nullableTime(c.RefreshExpires), c.Reconnect)
+	_, err = tx.Exec(ctx, `INSERT INTO integration_connections(id,his_endpoint_id,his_origin,configuration_version,api_key_ciphertext,access_token_ciphertext,refresh_token_ciphertext,access_expires_at,refresh_expires_at,requires_reconnection,is_current,display_name,connected_once,is_disconnected) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,$11,$12,$13) ON CONFLICT(id) DO UPDATE SET his_origin=EXCLUDED.his_origin,configuration_version=EXCLUDED.configuration_version,api_key_ciphertext=EXCLUDED.api_key_ciphertext,access_token_ciphertext=EXCLUDED.access_token_ciphertext,refresh_token_ciphertext=EXCLUDED.refresh_token_ciphertext,access_expires_at=EXCLUDED.access_expires_at,refresh_expires_at=EXCLUDED.refresh_expires_at,requires_reconnection=EXCLUDED.requires_reconnection,display_name=EXCLUDED.display_name,connected_once=EXCLUDED.connected_once,is_disconnected=EXCLUDED.is_disconnected,updated_at=now()`, c.ID, c.EndpointID, c.Origin, c.Version, c.Key, c.Access, c.Refresh, nullableTime(c.AccessExpires), nullableTime(c.RefreshExpires), c.Reconnect, c.Name, c.ConnectedOnce, c.Disconnected)
 	if err != nil {
 		return errors.New("Не удалось сохранить настройки")
 	}

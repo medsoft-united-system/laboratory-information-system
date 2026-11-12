@@ -90,6 +90,7 @@ def add_paging_orders(doctor, record):
     path = '/api/medical-records/' + record['id'] + '/laboratory-analysis-requests'
     for _ in range(6):
         doctor.request('POST', path, {'laboratoryTestDefinitionIds': [item['id'] for item in catalog[:3]],
+            'expectedVersions': {item['id']: item['version'] for item in catalog[:3]},
             'comment': 'Synthetic paging acceptance'}, expected=201)
 
 
@@ -114,6 +115,10 @@ def history_signature(docker):
 
 
 def check_ui(tools, docker, browser, admin, doctor, reader, record, orders, key, report):
+    for path in ('/requests', '/history'):
+        _, _, target = browser.request(path, expected=303)
+        if target != '/connection':
+            raise ValueError('Workspace was accessible before the first connection.')
     browser.configure(key)
     browser.request('/connection', {'csrf': 'invalid', 'version': '1'}, expected=403)
     report['checks'].append('lis_csrf_connection_token_probe_metadata')
@@ -145,7 +150,7 @@ def check_ui(tools, docker, browser, admin, doctor, reader, record, orders, key,
         "BEGIN RAISE EXCEPTION 'Synthetic T8 persistence failure'; END $$; "
         "CREATE TRIGGER reject_history BEFORE INSERT ON completed_analyses FOR EACH ROW EXECUTE FUNCTION reject_history();")
     page, body, _, _ = confirm(browser, orders[1], '5.6', expected=503)
-    if 'HIS приняла результат, история LIS не сохранена' not in body or sql(docker, 'lis-db', 'lis',
+    if 'Результат сохранён в клинике, но не добавлен в историю' not in body or sql(docker, 'lis-db', 'lis',
             'SELECT count(*) FROM completed_analyses;') != '1':
         raise ValueError('Post-201 local failure was not reported correctly.')
     readback(doctor, record['id'], orders[1]['id'], '5.6')
@@ -195,21 +200,31 @@ def check_ui(tools, docker, browser, admin, doctor, reader, record, orders, key,
     # The old master key must still decrypt credentials after restart.
     sql(docker, 'lis-db', 'lis', "UPDATE integration_connections SET access_expires_at=now()-interval '1 minute' WHERE is_current;")
     page, _, _ = browser.request('/connection')
-    _, body, _ = browser.request('/connection/check', page.form('/connection/check'))
-    if 'Проверка HIS и FHIR R5 успешна' not in body:
+    _, body, _ = browser.request('/connection/connect', page.form('/connection/connect'))
+    if 'Подключено' not in body:
         raise ValueError('The same master key did not decrypt the stored API key after restart.')
     docker.command('stop', docker.prefix + '-his-api')
+    _, body, _ = browser.request('/connection/status')
+    if json.loads(body)['state'] != 'offline':
+        raise ValueError('Passive status did not detect the stopped HIS.')
     browser.request('/health/ready', expected=204)
     for path in (local, recovered):
         _, body, _ = browser.request(path)
-        if 'Данные прочитаны только из локальной базы' not in body or 'Проверочный Учебный' not in body:
+        if 'Учебная клиника' not in body or 'Проверочный Учебный' not in body:
             raise ValueError('Full local history was unavailable after restart without HIS.')
     browser.request('/history?' + urllib.parse.urlencode({'q': 'Отрицательно'}))
     browser.request('/requests', expected=503)
-    browser.request('/connection')
+    page, _, _ = browser.request('/connection')
+    browser.request('/connection/disconnect', page.form('/connection/disconnect'), expected=303)
+    browser.request('/requests', expected=303)
+    browser.request('/history')
+    _, body, _ = browser.request('/connection/status')
+    if json.loads(body)['state'] != 'disconnected':
+        raise ValueError('Explicit disconnect did not stop the connection.')
     if history_signature(docker) != before:
         raise ValueError('Restart or offline access modified immutable history.')
     report['checks'].append('lis_restart_same_key_full_offline_history_search_no_queue')
+    report['checks'].append('connection_gate_passive_online_offline_explicit_disconnect_local_history')
 
 
 def run(args):

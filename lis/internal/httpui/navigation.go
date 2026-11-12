@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"time"
 
 	"laboratory-information-system/lis/internal/domain"
@@ -85,4 +86,14 @@ func (s navigationState) snapshot() (integration.Snapshot, error) {
 }
 func stateFor(snapshot integration.Snapshot, kind string) navigationState {
 	return navigationState{Kind: kind, EndpointID: snapshot.EndpointID, Version: snapshot.Version, Origin: snapshot.Origin.String()}
+}
+
+func (h handler) detailsURL(id string, snapshot integration.Snapshot) (string, error) {
+	state := stateFor(snapshot, "detail")
+	state.OrderID = id
+	token, err := h.navigation.encode(state)
+	if err != nil {
+		return "", err
+	}
+	return "/requests/" + id + "?" + url.Values{"state": {token}}.Encode(), nil
 }
