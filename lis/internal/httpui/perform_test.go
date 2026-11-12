@@ -104,7 +104,7 @@ func TestPerformHTTPConfirmation(t *testing.T) {
 					t.Fatalf("offline history: %d %s", local.Code, local.Body.String())
 				}
 			} else {
-				if response.Header().Get("Location") != "" || !strings.Contains(response.Body.String(), "Проверить результат в HIS (GET)") {
+				if response.Header().Get("Location") != "" || !strings.Contains(response.Body.String(), "Открыть анализ") {
 					t.Fatal("failure reported success or manual GET missing")
 				}
 				if mode != "perform database" && archive.calls != 0 {
@@ -142,7 +142,7 @@ func TestCompletedAndStaleFormsNeverSendPOST(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, req)
-	if response.Code != 409 || test.calls.Load() != before || test.posts.Load() != 0 {
+	if response.Code != 303 || response.Header().Get("Location") != "/connection" || test.calls.Load() != before || test.posts.Load() != 0 {
 		t.Fatalf("stale form reached a different HIS: %d", response.Code)
 	}
 }
@@ -225,7 +225,7 @@ func TestCompletedPerformRedirectKeepsPinnedHIS(t *testing.T) {
 	}
 	before := test.medical.Load()
 	card := queueGET(handler, target)
-	if card.Code != 409 || test.medical.Load() != before || test.posts.Load() != 0 {
+	if card.Code != 303 || card.Header().Get("Location") != "/connection" || test.medical.Load() != before || test.posts.Load() != 0 {
 		t.Fatal("completed redirect jumped to a different HIS")
 	}
 }

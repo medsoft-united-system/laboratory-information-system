@@ -25,13 +25,13 @@ func (h handler) localHistory(parent context.Context, snapshot integration.Snaps
 		available = err == nil
 	}
 	for _, id := range ids {
-		state := localHistoryView{Message: "Не удалось проверить историю LIS"}
+		state := localHistoryView{Message: "История временно недоступна"}
 		if available {
 			if localID, ok := saved[strings.ToLower(id)]; ok {
-				state.Message = "В истории LIS"
+				state.Message = "В истории"
 				state.LocalURL = "/history/" + localID
 			} else {
-				state.Message = "Нет в истории LIS — требуется восстановление"
+				state.Message = "Нет в истории — восстановите результат"
 				state.RestoreURL = h.recoveryURL(id, snapshot)
 			}
 		}

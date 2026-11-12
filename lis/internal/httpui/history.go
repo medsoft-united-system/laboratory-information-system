@@ -41,7 +41,7 @@ func (h handler) history(w http.ResponseWriter, r *http.Request) {
 		rows := make([]historyRow, 0, len(records))
 		for _, record := range records {
 			d := record.Details
-			rows = append(rows, historyRow{ID: record.ID, Patient: d.Patient.Name, Test: d.Order.Name, Value: d.Result.Value, Issued: displayTime(d.Result.IssuedAt), URL: "/history/" + record.ID})
+			rows = append(rows, historyRow{Connection: record.ConnectionName, Origin: record.Origin, EndpointID: record.EndpointID, OrderID: d.Order.ID, ResultID: d.Result.ID, Saved: displayTime(record.SavedAt), ID: record.ID, Patient: d.Patient.Name, Test: d.Order.Name, Value: d.Result.Value, Issued: displayTime(d.Result.IssuedAt), URL: "/history/" + record.ID})
 		}
 		message := "История пока пуста"
 		if query.Search != "" {
@@ -55,7 +55,7 @@ func (h handler) history(w http.ResponseWriter, r *http.Request) {
 			last := records[len(records)-1]
 			next = "/history?" + url.Values{"q": {query.Search}, "before": {last.SavedAt.UTC().Format(time.RFC3339Nano)}, "id": {last.ID}}.Encode()
 		}
-		h.render(w, page{Title: "История анализов", Message: message, Detail: "Поиск по всей локальной истории: пациент, анализ, LOINC, значение и UUID заказа, результата или HIS. Данные доступны без HIS.", History: &historyView{Rows: rows, Search: query.Search, Next: next}})
+		h.render(w, page{Title: "История анализов", Message: message, Detail: "Найдите результат по пациенту, названию анализа или его номеру.", History: &historyView{Rows: rows, Search: query.Search, Next: next}})
 		return
 	}
 	content := page{Title: "История анализов", Message: "История пока пуста", Detail: "Хранилище истории ещё не подключено. После его подключения здесь будут доступны завершённые анализы, в том числе при выключенной HIS."}

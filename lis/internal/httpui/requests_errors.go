@@ -10,20 +10,20 @@ import (
 
 func (h handler) requestsError(w http.ResponseWriter, err error) {
 	status, message := requestError(err)
-	h.renderStatus(w, page{Title: "Назначения", Message: message, Detail: "Данные очереди не показаны. Обновите страницу после проверки подключения. Сохранённая локальная история доступна отдельно."}, status)
+	h.renderStatus(w, page{Title: "Анализы", Message: message, Detail: "Попробуйте обновить список позже. Сохранённые результаты доступны в истории."}, status)
 }
 func requestError(err error) (int, string) {
 	if errors.Is(err, integration.ErrNotConfigured) {
 		return 200, "Подключение к HIS не настроено. Откройте настройки подключения"
 	}
 	if errors.Is(err, integration.ErrChanged) {
-		return 409, "Настройки HIS изменились. Обновите очередь"
+		return 409, "Настройки HIS изменились. Обновите список анализов."
 	}
 	if errors.Is(err, requests.ErrInput) {
 		return 400, "Некорректная или устаревшая ссылка. Обновите очередь"
 	}
 	if errors.Is(err, requests.ErrContract) {
-		return 502, "Нарушение контракта HIS: данные заказа или результата не согласованы"
+		return 502, "Клиника вернула несогласованные данные анализа. Обратитесь к администратору."
 	}
 	return readError(err)
 }
@@ -39,13 +39,13 @@ func readError(err error) (int, string) {
 		return 503, "Не удалось загрузить назначения. Проверьте подключение и повторите запрос"
 	}
 	if source.Kind == "credentials" {
-		return 502, "Сервисная сессия HIS недоступна или настройки изменились. Проверьте подключение и обновите очередь"
+		return 502, "Подключение изменилось или истекло. Подключитесь к клинике снова."
 	}
 	switch source.Status {
 	case 401:
-		return 502, "HIS отклонила сервисную авторизацию (401). Проверьте подключение"
+		return 502, "Доступ к клинике прерван. Подключитесь снова."
 	case 403:
-		return 502, "HIS запретила доступ сервисному аккаунту (403)"
+		return 502, "Доступ к анализам запрещён. Обратитесь к администратору клиники."
 	case 404:
 		if resource == "назначение" {
 			return 404, "Назначение не найдено в HIS"
@@ -53,14 +53,14 @@ func readError(err error) (int, string) {
 		return 502, "HIS не вернула сведения: " + resource + " (404)"
 	}
 	if source.Kind == "protocol" {
-		return 502, "Нарушение контракта FHIR R5: HIS вернула некорректные данные"
+		return 502, "Клиника вернула несогласованные данные анализа. Обратитесь к администратору."
 	}
 	if source.Kind == "transport" {
 		if source.Code == "timeout" || source.Code == "canceled" {
 			return 504, "HIS не ответила вовремя. Повторите загрузку вручную"
 		}
 		if source.Code == "tls_verification_failed" {
-			return 502, "Сертификат HIS не прошёл проверку CA или имени сервера"
+			return 502, "Не удалось подтвердить безопасность подключения к клинике."
 		}
 		return 503, "HIS недоступна. Проверьте подключение и повторите загрузку вручную"
 	}

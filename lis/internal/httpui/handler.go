@@ -15,17 +15,18 @@ import (
 )
 
 type page struct {
-	Title      string
-	Message    string
-	Detail     string
-	Form       *connectionForm
-	Queue      *queueView
-	Order      *orderView
-	Perform    *performView
-	CheckURL   string
-	History    *historyView
-	Recovery   *recoveryView
-	RestoreURL string
+	HideAnalysesNav, HideHistoryNav bool
+	Title                           string
+	Message                         string
+	Detail                          string
+	Form                            *connectionForm
+	Queue                           *queueView
+	Order                           *orderView
+	Perform                         *performView
+	CheckURL                        string
+	History                         *historyView
+	Recovery                        *recoveryView
+	RestoreURL                      string
 }
 
 // Storage supplies local data; no operation depends on HIS availability.
@@ -71,7 +72,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	h.registerPerform(mux)
 	h.registerRecovery(mux)
 	mux.Handle("GET /static/perform.js", web.StaticHandler())
-	return http.NewCrossOriginProtection().Handler(mux)
+	mux.Handle("GET /static/connection.js", web.StaticHandler())
+	return http.NewCrossOriginProtection().Handler(h.requireConnection(mux))
 }
 
 func (h handler) render(w http.ResponseWriter, content page) {
@@ -88,8 +90,8 @@ func (h handler) renderStatus(w http.ResponseWriter, content page, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	policy := "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-	if content.Perform != nil {
-		policy += "; script-src 'self'"
+	if content.Perform != nil || content.Form != nil {
+		policy += "; script-src 'self'; connect-src 'self'"
 	}
 	w.Header().Set("Content-Security-Policy", policy)
 	w.WriteHeader(status)

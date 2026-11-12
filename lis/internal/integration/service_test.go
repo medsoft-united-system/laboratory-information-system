@@ -192,3 +192,72 @@ func TestExpiredRefreshRequiresExplicitConnection(t *testing.T) {
 		t.Fatalf("explicit reconnect: %v", err)
 	}
 }
+
+func TestUnchangedSettingsKeepSession(t *testing.T) {
+	service, repo, auth := fixture(t)
+	ctx := context.Background()
+	before := clone(repo.c)
+	if err := service.SaveSettings(ctx, "https://his.example/fhir", "", false, before.Version); err != nil {
+		t.Fatal(err)
+	}
+	if repo.c.Version != before.Version || repo.c.Reconnect || !bytes.Equal(repo.c.Access, before.Access) || !bytes.Equal(repo.c.Refresh, before.Refresh) {
+		t.Fatal("unchanged settings invalidated the session")
+	}
+	if auth.tokens.Load() != 1 || auth.refresh.Load() != 0 {
+		t.Fatal("unchanged settings called auth")
+	}
+	if err := service.SaveSettings(ctx, "", "", false, before.Version); err == nil {
+		t.Fatal("empty address accepted")
+	}
+	if repo.c.Version != before.Version || repo.c.Reconnect {
+		t.Fatal("invalid empty form changed connection")
+	}
+}
+func TestDisconnectAndPassiveStatus(t *testing.T) {
+	service, repo, auth := fixture(t)
+	ctx := context.Background()
+	view, _ := service.View(ctx)
+	if !view.ConnectedOnce {
+		t.Fatal("successful connect not recorded")
+	}
+	status := service.Status(ctx)
+	if status.State != "online" {
+		t.Fatalf("status: %+v", status)
+	}
+	if auth.tokens.Load() != 1 {
+		t.Fatal("status issued a new login")
+	}
+	old, _ := service.Snapshot(ctx)
+	if err := service.Disconnect(ctx, old.Version); err != nil {
+		t.Fatal(err)
+	}
+	if !repo.c.Disconnected || !repo.c.Reconnect || len(repo.c.Access) != 0 || len(repo.c.Refresh) != 0 || repo.c.Version != old.Version+1 {
+		t.Fatal("disconnect did not revoke local session")
+	}
+	if service.Status(ctx).State != "disconnected" || auth.tokens.Load() != 1 {
+		t.Fatal("status reconnected automatically")
+	}
+	if _, err := service.Access(ctx, old); !errors.Is(err, integration.ErrChanged) {
+		t.Fatal("old snapshot survived disconnect")
+	}
+	if err := service.Connect(ctx, repo.c.Version); err != nil {
+		t.Fatal(err)
+	}
+	if repo.c.Disconnected || !repo.c.ConnectedOnce {
+		t.Fatal("explicit reconnect did not reopen session")
+	}
+}
+
+func TestConnectionNameChangeKeepsTokensAndSnapshot(t *testing.T) {
+	service, repo, auth := fixture(t)
+	before := clone(repo.c)
+	if err := service.SaveSettingsNamed(context.Background(), "https://his.example", "", "Городская клиника", false, before.Version); err != nil {
+		t.Fatal(err)
+	}
+	if repo.c.Name != "Городская клиника" || repo.c.Version != before.Version || repo.c.Reconnect || !bytes.Equal(repo.c.Access, before.Access) || auth.tokens.Load() != 1 {
+		t.Fatal("friendly name change disrupted connection")
+	}
+	if err := service.SaveSettingsNamed(context.Background(), "https://his.example", "", string(make([]byte, 81)), false, before.Version); err == nil {
+		t.Fatal("invalid name accepted")
+	}
+}

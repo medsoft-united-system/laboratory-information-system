@@ -3,7 +3,7 @@ for (const form of document.querySelectorAll("form[data-perform]")) {
   const field = form.querySelector("textarea[name=value]");
   const error = form.querySelector("[data-value-error]");
   const count = form.querySelector("[data-value-count]");
-  const message = "Введите результат: от 1 до 2000 Unicode-символов";
+  const message = "Введите результат: от 1 до 2000 символов";
   // Unicode White_Space matches Go strings.TrimSpace; HTML maxlength counts UTF-16 instead.
   // Browser form submission serializes textarea line breaks as CRLF.
   const trimmed = () => field.value.replace(/\r\n|\r|\n/g, "\r\n").replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");

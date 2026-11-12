@@ -73,6 +73,9 @@ func TestConfirmedHistoryTransactionAndOfflineRead(t *testing.T) {
 	if _, err = pool.Exec(ctx, `INSERT INTO integration_connections(id,his_endpoint_id,his_origin) VALUES('55555555-5555-4555-8555-555555555555','55555555-5555-4555-8555-555555555555','https://offline.invalid')`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = pool.Exec(ctx, "UPDATE integration_connections SET display_name='Клиника А'"); err != nil {
+		t.Fatal(err)
+	}
 	id, err := store.Save(ctx, details)
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +94,9 @@ func TestConfirmedHistoryTransactionAndOfflineRead(t *testing.T) {
 	record, err := store.Get(ctx, id)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if record.ConnectionName != "Клиника А" || record.Origin != "https://offline.invalid" {
+		t.Fatal("history source missing")
 	}
 	if record.Details.Patient.Name != "Петров Алексей Андреевич" || record.Details.Practitioner.Name != "Иванов Иван Иванович" || record.Details.Result.Value != "5.6" || record.Details.Order.Status != "active" {
 		t.Fatalf("snapshots lost or modified: %+v", record)
@@ -164,6 +170,9 @@ func TestConfirmedHistoryTransactionAndOfflineRead(t *testing.T) {
 	}
 	group.Wait()
 	close(inserted)
+	if _, err = pool.Exec(ctx, "UPDATE integration_connections SET display_name='Клиника Б' WHERE his_endpoint_id='66666666-6666-4666-8666-666666666666'"); err != nil {
+		t.Fatal(err)
+	}
 	otherID := ""
 	for newID := range inserted {
 		if newID == id || newID == "" || (otherID != "" && newID != otherID) {
@@ -221,7 +230,7 @@ func TestConfirmedHistoryTransactionAndOfflineRead(t *testing.T) {
 		}
 	}
 	page, err := store.List(ctx, analyses.HistoryQuery{Limit: 20, Search: other.Snapshot.EndpointID})
-	if err != nil || len(page.Records) != 1 || page.Records[0].ID != otherID {
+	if err != nil || len(page.Records) != 1 || page.Records[0].ID != otherID || page.Records[0].ConnectionName != "Клиника Б" {
 		t.Fatal("endpoint search failed")
 	}
 

@@ -14,6 +14,9 @@ type Connection struct {
 	ID             string
 	EndpointID     string
 	Origin         string
+	Name           string
+	ConnectedOnce  bool
+	Disconnected   bool
 	Version        int64
 	Key            []byte
 	Access         []byte
@@ -30,12 +33,15 @@ type Snapshot struct {
 }
 
 type View struct {
-	Configured bool
-	EndpointID string
-	Origin     string
-	Version    int64
-	HasKey     bool
-	Reconnect  bool
+	Name          string
+	ConnectedOnce bool
+	Disconnected  bool
+	Configured    bool
+	EndpointID    string
+	Origin        string
+	Version       int64
+	HasKey        bool
+	Reconnect     bool
 }
 
 type Session interface {
@@ -65,4 +71,9 @@ type AuthClient interface {
 	Token(context.Context, Origin, string) (Tokens, error)
 	Refresh(context.Context, Origin, string) (Tokens, error)
 	Probe(context.Context, Origin, string) error
+}
+
+type Status struct {
+	State     string    `json:"state"`
+	CheckedAt time.Time `json:"checkedAt"`
 }

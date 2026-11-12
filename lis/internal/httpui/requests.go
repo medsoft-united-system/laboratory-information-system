@@ -58,7 +58,7 @@ func (h handler) listQuery(r *http.Request) (requests.Query, error) {
 
 func (h handler) requestList(w http.ResponseWriter, r *http.Request) {
 	if h.requests == nil {
-		content := page{Title: "Назначения", Message: "Подключение к HIS не настроено", Detail: "После настройки подключения здесь можно будет вручную загрузить назначения из HIS."}
+		content := page{Title: "Анализы", Message: "Подключение к HIS не настроено", Detail: "Подключитесь к клинике, чтобы увидеть анализы."}
 		if h.loadConnection(w, r, &content) {
 			h.render(w, content)
 		}
@@ -111,12 +111,12 @@ func (h handler) requestList(w http.ResponseWriter, r *http.Request) {
 		}
 		view.NextURL = "/requests?" + url.Values{"state": {token}}.Encode()
 	}
-	message := "Назначения из HIS"
+	message := "Анализы"
 	if len(view.Rows) == 0 {
-		message = "Нет назначений"
+		message = "Нет анализов"
 		if view.NextURL != "" {
-			message = "На этой странице нет назначений"
+			message = "На этой странице нет анализов"
 		}
 	}
-	h.render(w, page{Title: "Назначения", Message: message, Detail: "Список отражает состояние HIS на момент загрузки. Для актуальных данных обновите очередь.", Queue: view})
+	h.render(w, page{Title: "Анализы", Message: message, Detail: "Выберите анализ, чтобы посмотреть данные или внести результат.", Queue: view})
 }

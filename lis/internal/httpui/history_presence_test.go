@@ -41,12 +41,12 @@ func TestCompletedViewsExposeMissingLocalHistory(t *testing.T) {
 			if response.Code != 200 || lookup.calls != 1 || lookup.endpoint == "" || len(lookup.orders) == 0 {
 				t.Fatal("completed page did not check local history in one batch")
 			}
-			want := "Нет в истории LIS"
+			want := "Нет в истории"
 			if kind == "saved" {
-				want = "В истории LIS"
+				want = "В истории"
 			}
 			if kind == "unavailable" {
-				want = "Не удалось проверить историю LIS"
+				want = "История временно недоступна"
 			}
 			if !strings.Contains(response.Body.String(), want) || strings.Contains(response.Body.String(), "private database") {
 				t.Fatalf("history status missing/unsafe: %s", response.Body.String())

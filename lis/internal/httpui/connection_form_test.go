@@ -78,7 +78,7 @@ func TestConnectionFormCSRFAndSecretMasking(t *testing.T) {
 	}
 	check := url.Values{"csrf": {cookie.Value}, "version": {strconv.FormatInt(repo.c.Version, 10)}}
 	response = submit("/connection/check", check, "")
-	if response.Code != 200 || !strings.Contains(response.Body.String(), "Проверка HIS и FHIR R5 успешна") {
+	if response.Code != 200 || !strings.Contains(response.Body.String(), "Подключено") {
 		t.Fatalf("check: %d %s", response.Code, response.Body.String())
 	}
 	get = httptest.NewRecorder()
@@ -88,7 +88,7 @@ func TestConnectionFormCSRFAndSecretMasking(t *testing.T) {
 			t.Fatal("credential leaked to browser")
 		}
 	}
-	if !strings.Contains(get.Body.String(), "ключ сохранён") {
+	if !strings.Contains(get.Body.String(), "Ключ доступа сохранён") {
 		t.Fatal("key mask missing")
 	}
 }

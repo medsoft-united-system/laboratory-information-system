@@ -44,7 +44,7 @@ func (h handler) openRecovery(w http.ResponseWriter, r *http.Request) {
 		h.requestsError(w, err)
 		return
 	}
-	h.render(w, page{Title: "Восстановление истории", Message: "Явная проверка результата в HIS", Detail: "Новая Observation не отправляется. При отсутствии результата повторная отправка не выполняется.", Recovery: &recoveryView{ID: r.PathValue("id"), CSRF: csrf, State: token}})
+	h.render(w, page{Title: "Восстановление истории", Message: "Восстановить результат в истории", Detail: "", Recovery: &recoveryView{ID: r.PathValue("id"), CSRF: csrf, State: token}})
 }
 func (h handler) restoreHistory(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
@@ -79,7 +79,7 @@ func (h handler) restoreHistory(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, analyses.ErrRestore):
 		status, message = 503, err.Error()
 	}
-	h.renderStatus(w, page{Title: "Восстановление истории", Message: message, Detail: "Отправка медицинского результата не выполнялась. Проверку можно повторить явно.", RestoreURL: h.recoveryURL(r.PathValue("id"), snapshot)}, status)
+	h.renderStatus(w, page{Title: "Восстановление истории", Message: message, Detail: "Попробуйте восстановить результат позже.", RestoreURL: h.recoveryURL(r.PathValue("id"), snapshot)}, status)
 }
 func (h handler) recoveryURL(id string, snapshot integration.Snapshot) string {
 	if h.recovery == nil {

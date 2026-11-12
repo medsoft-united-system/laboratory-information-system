@@ -72,7 +72,7 @@ func (h handler) renderPerform(w http.ResponseWriter, r *http.Request, form anal
 		return
 	}
 	view := &performView{ID: form.Details.Order.ID, Patient: form.Details.Patient.Name, Test: form.Details.Order.Name, LOINC: form.Details.Order.LOINC, Attempt: form.Attempt, CSRF: csrf, BackURL: back, Value: value, ValueError: valueError}
-	h.renderStatus(w, page{Title: "Провести анализ", Message: "Проверьте пациента и анализ перед подтверждением", Detail: "Введите только фактический результат. Дату фиксации определяет сервер LIS.", Perform: view}, status)
+	h.renderStatus(w, page{Title: "Провести анализ", Message: "Проверьте пациента и анализ перед подтверждением", Detail: "Введите фактический результат анализа.", Perform: view}, status)
 }
 func (h handler) redirectCompleted(w http.ResponseWriter, r *http.Request, form analyses.Form) {
 	target, err := h.detailsURL(form.Details.Order.ID, form.Details.Snapshot)
@@ -141,9 +141,9 @@ func (h handler) performError(w http.ResponseWriter, id string, err error, expec
 		var source *requests.SourceError
 		if errors.As(err, &source) && source.Status == 409 {
 			status = 409
-			message = "HIS сообщила о конфликте. Проверьте сохранённый результат через GET"
+			message = "Для этого анализа уже есть результат. Откройте его карточку."
 			if source.Code == "state_conflict" {
-				message = "Данные HIS изменились во время отправки. Проверьте состояние через GET"
+				message = "Данные анализа изменились. Откройте его карточку заново."
 			}
 		}
 	}
@@ -157,5 +157,5 @@ func (h handler) performError(w http.ResponseWriter, id string, err error, expec
 			path = "/requests/" + id + "?" + url.Values{"state": {token}}.Encode()
 		}
 	}
-	h.renderStatus(w, page{Title: "Результат отправки", Message: message, Detail: "Повторная отправка автоматически не выполняется. Для нового ввода откройте очередь и проверьте состояние заказа.", CheckURL: path, RestoreURL: restore}, status)
+	h.renderStatus(w, page{Title: "Результат отправки", Message: message, Detail: "Проверьте карточку анализа перед следующим действием.", CheckURL: path, RestoreURL: restore}, status)
 }

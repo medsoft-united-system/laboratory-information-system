@@ -10,7 +10,7 @@ import (
 	"laboratory-information-system/lis/internal/domain"
 )
 
-type historyRow struct{ ID, Patient, Test, Value, Issued, URL string }
+type historyRow struct{ ID, Patient, Test, Value, Issued, Saved, URL, Connection, Origin, EndpointID, OrderID, ResultID string }
 
 func (h handler) historyRecord(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -30,6 +30,6 @@ func (h handler) historyRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := record.Details
-	view := &orderView{ID: d.Order.ID, Patient: d.Patient.Name, PatientID: d.Patient.ID, BirthDate: birthDate(d.Patient.BirthDate), Gender: gender(d.Patient.Gender), Practitioner: d.Practitioner.Name, PractitionerID: d.Practitioner.ID, HistoricalDoctor: !d.Practitioner.Active, Test: d.Order.Name, LOINC: d.Order.LOINC, Comment: d.Order.Comment, Authored: displayTime(d.Order.AuthoredAt), Status: "Выполнен · локальная история", Completed: true, Value: d.Result.Value, Issued: displayTime(d.Result.IssuedAt), ResultID: d.Result.ID, BackURL: "/history"}
-	h.render(w, page{Title: "Локальная история анализа", Message: "Результат сохранён в LIS", Detail: "Сохранено: " + displayTime(record.SavedAt) + ". HIS: " + record.EndpointID + ". Данные прочитаны только из локальной базы.", Order: view})
+	view := &orderView{Connection: record.ConnectionName, ID: d.Order.ID, Patient: d.Patient.Name, PatientID: d.Patient.ID, BirthDate: birthDate(d.Patient.BirthDate), Gender: gender(d.Patient.Gender), Practitioner: d.Practitioner.Name, PractitionerID: d.Practitioner.ID, HistoricalDoctor: !d.Practitioner.Active, Test: d.Order.Name, LOINC: d.Order.LOINC, Comment: d.Order.Comment, Authored: displayTime(d.Order.AuthoredAt), Status: "Выполнен · локальная история", Completed: true, Value: d.Result.Value, Issued: displayTime(d.Result.IssuedAt), ResultID: d.Result.ID, BackURL: "/history"}
+	h.render(w, page{Title: "Локальная история анализа", Message: "Результат сохранён в LIS", Detail: "Сохранено: " + displayTime(record.SavedAt) + ".", Order: view})
 }

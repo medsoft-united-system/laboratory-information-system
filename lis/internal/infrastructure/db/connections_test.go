@@ -149,4 +149,15 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 	if err = store.pool.QueryRow(ctx, "SELECT count(*) FROM integration_connections").Scan(&count); err != nil || count != 2 {
 		t.Fatalf("retired HIS settings lost: %d %v", count, err)
 	}
+	if err = first.Connect(ctx, current.Version); err != nil {
+		t.Fatal(err)
+	}
+	if err = first.Disconnect(ctx, current.Version); err != nil {
+		t.Fatal(err)
+	}
+	disconnected, err := second.View(ctx)
+	if err != nil || !disconnected.Disconnected || !disconnected.ConnectedOnce || disconnected.Version != current.Version+1 {
+		t.Fatalf("disconnect was not durable: %+v %v", disconnected, err)
+	}
+
 }

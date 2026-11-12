@@ -21,11 +21,11 @@ type problem string
 func (p problem) Error() string { return string(p) }
 
 const ErrAttempt problem = "Форма устарела или уже отправлена. Проверьте результат в HIS перед новым вводом"
-const ErrValue problem = "Введите результат: от 1 до 2000 Unicode-символов"
+const ErrValue problem = "Введите результат: от 1 до 2000 символов"
 const ErrCompleted problem = "Назначение уже выполнено. Откройте результат только для чтения"
 const ErrOrderChanged problem = "Данные назначения изменились. Откройте форму заново"
-const ErrHistory problem = "HIS приняла результат, история LIS не сохранена"
-const ErrUnknown problem = "Не удалось подтвердить исход отправки. Проверьте результат в HIS через GET"
+const ErrHistory problem = "Результат сохранён в клинике, но не добавлен в историю. Восстановите историю."
+const ErrUnknown problem = "Не удалось узнать, сохранён ли результат в клинике. Откройте анализ или восстановите историю."
 const ErrNotFound problem = "Локальная запись не найдена"
 const ErrBusy problem = "Слишком много открытых форм. Подождите и обновите страницу"
 
@@ -39,9 +39,10 @@ type Saver interface {
 	Save(context.Context, requests.Details) (string, error)
 }
 type Record struct {
-	ID, EndpointID string
-	Details        requests.Details
-	SavedAt        time.Time
+	ID, EndpointID         string
+	ConnectionName, Origin string
+	Details                requests.Details
+	SavedAt                time.Time
 }
 type Archive interface {
 	Get(context.Context, string) (Record, error)

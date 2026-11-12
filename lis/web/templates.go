@@ -19,7 +19,11 @@ func PageTemplate() (*template.Template, error) {
 
 func StaticHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, err := files.ReadFile("static/perform.js")
+		name := "perform.js"
+		if r.URL.Path == "/static/connection.js" {
+			name = "connection.js"
+		}
+		data, err := files.ReadFile("static/" + name)
 		if err != nil {
 			http.Error(w, "asset unavailable", 500)
 			return

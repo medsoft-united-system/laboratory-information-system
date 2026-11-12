@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"html"
 	"io"
@@ -232,11 +233,14 @@ func (s *system) configure() {
 	if status != 303 {
 		s.t.Fatal("configure failed")
 	}
-	_, body, _ = s.request("GET", "/connection", nil)
-	status, body, _ = s.request("POST", "/connection/check", url.Values{"csrf": {hidden(s.t, body, "csrf")}, "version": {hidden(s.t, body, "version")}})
-	if status != 200 || !strings.Contains(body, "Проверка HIS и FHIR R5 успешна") {
-		s.t.Fatal("HIS probe failed")
+	status, body, _ = s.request("GET", "/connection/status", nil)
+	var result struct {
+		State string `json:"state"`
 	}
+	if err := json.Unmarshal([]byte(body), &result); err != nil || status != 200 || result.State != "online" {
+		s.t.Fatal("HIS status probe failed")
+	}
+
 }
 func (s *system) form() url.Values {
 	status, body, _ := s.request("GET", "/requests/"+orderID+"/perform", nil)
@@ -286,7 +290,7 @@ func TestBinaryRecoveryAndOfflineHistory(t *testing.T) {
 					t.Fatalf("false success: %d", status)
 				}
 				if mode == "database" {
-					if !strings.Contains(body, "HIS приняла результат, история LIS не сохранена") {
+					if !strings.Contains(body, "Результат сохранён в клинике, но не добавлен в историю") {
 						t.Fatal("missing persistence failure")
 					}
 					s.exec("DROP TRIGGER reject_save ON " + s.schema + ".completed_analyses")
@@ -295,7 +299,7 @@ func TestBinaryRecoveryAndOfflineHistory(t *testing.T) {
 				s.stop()
 				s.start()
 				_, body, _ = s.request("GET", "/requests?status=completed", nil)
-				if !strings.Contains(body, "Нет в истории LIS") || s.sql("SELECT count(*)::text FROM "+s.schema+".completed_analyses") != "0" {
+				if !strings.Contains(body, "Нет в истории") || s.sql("SELECT count(*)::text FROM "+s.schema+".completed_analyses") != "0" {
 					t.Fatal("missing history was hidden or auto-restored")
 				}
 				_, body, _ = s.request("GET", recoveryLink(t, body), nil)
@@ -311,7 +315,7 @@ func TestBinaryRecoveryAndOfflineHistory(t *testing.T) {
 				}
 			}
 			_, savedPage, _ := s.request("GET", "/requests?status=completed", nil)
-			if !strings.Contains(savedPage, "В истории LIS") || strings.Contains(savedPage, "Нет в истории LIS") {
+			if !strings.Contains(savedPage, "В истории") || strings.Contains(savedPage, "Нет в истории") {
 				t.Fatal("saved/recovered history still marked missing")
 			}
 			if s.his.posts.Load() != 1 || s.sql("SELECT count(*)::text FROM "+s.schema+".completed_analyses") != "1" {
@@ -376,7 +380,7 @@ func TestBinaryTwoOperatorsAndRevocation(t *testing.T) {
 	s.his.revoked.Store(true)
 	before := s.his.posts.Load()
 	status, body, _ := s.request("GET", "/requests/"+orderID, nil)
-	if status != 502 || !strings.Contains(body, "401") || s.his.posts.Load() != before || s.his.refreshes.Load() != 0 {
+	if status != 502 || !strings.Contains(body, "Доступ к клинике прерван") || s.his.posts.Load() != before || s.his.refreshes.Load() != 0 {
 		t.Fatal("revocation caused replay or credential fallback")
 	}
 	if status, _, _ := s.request("GET", "/history", nil); status != 200 {
