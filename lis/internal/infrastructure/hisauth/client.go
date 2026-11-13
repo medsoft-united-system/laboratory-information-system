@@ -14,10 +14,14 @@ import (
 	"strings"
 	"time"
 
+	"laboratory-information-system/lis/internal/fhirlog"
 	"laboratory-information-system/lis/internal/integration"
 )
 
-type Client struct{ http *http.Client }
+type Client struct {
+	http    *http.Client
+	journal *fhirlog.Journal
+}
 
 func New(ca []byte) (*Client, error) {
 	roots, err := x509.SystemCertPool()
@@ -51,7 +55,25 @@ func safeTransportError(err error) error {
 	return integration.ErrUnavailable
 }
 
-func (c *Client) request(ctx context.Context, origin integration.Origin, path, bearer string, body any, fhir bool, target any) error {
+func (c *Client) request(ctx context.Context, origin integration.Origin, path, bearer string, body any, fhir bool, target any) (resultErr error) {
+	// Technical token/refresh/probe exchanges are deliberately never captured.
+	var span fhirlog.Span
+	if fhir {
+		span = c.journal.Begin()
+	}
+	exchange := fhirlog.Exchange{Method: http.MethodGet, URL: origin.String() + path, Accept: "application/fhir+json"}
+	defer func() {
+		if resultErr != nil {
+			var failure integration.ConnectionError
+			if errors.As(resultErr, &failure) {
+				exchange.Failure = failure.Error()
+			} else {
+				exchange.Failure = "Не удалось выполнить запрос"
+			}
+		}
+		c.journal.Record(span, exchange, bearer)
+	}()
+
 	var data []byte
 	var err error
 	method := http.MethodGet
@@ -82,12 +104,18 @@ func (c *Client) request(ctx context.Context, origin integration.Origin, path, b
 	}
 	// No GetBody means even a redirect/retry-capable transport cannot replay credentials.
 	req.GetBody = nil
+	exchange.Authenticated = bearer != ""
+	exchange.Sent = true
 	response, err := c.http.Do(req)
 	if err != nil {
 		return safeTransportError(err)
 	}
 	defer response.Body.Close()
+	exchange.Status = response.StatusCode
+	exchange.ResponseContentType = response.Header.Get("Content-Type")
+	exchange.Location = response.Header.Get("Location")
 	raw, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
+	exchange.ResponseBody = raw
 	if err != nil {
 		return integration.ErrUnavailable
 	}

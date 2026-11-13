@@ -19,6 +19,10 @@ make lis-test-integration
 
 ## Соответствие требованиям
 
+Журнал FHIR проверяется отдельно: `internal/fhirlog/journal_test.go` покрывает включение/остановку, лимиты, очистку при незавершённом запросе, конкурентную запись и скрытие секретов. `fhir/journal_test.go` выполняет настоящие HTTPS GET/POST, проверяет `201`, ошибку `500`, timeout и отсутствие повторов. `hisauth/TestTechnicalContractAndProbe` подтверждает, что из token/refresh/testConnection/metadata сохраняется только FHIR metadata. `httpui/fhir_journal_test.go` проверяет раскрываемые данные, HTML-экранирование и CSRF для управления журналом. Настройка записи при старте проверяется в `cmd/lis/config_test.go`.
+
+`make integration-smoke HIS_DIR=/path/to/hospital-information-system` дополнительно открывает журнал настоящего Go LIS после создания результата в одноразовой .NET HIS. Проверяет реальные GET/POST, JSON Observation, значение, серверный ID и HTTP 201, скрытый Authorization и отсутствие технических запросов/ключа. В отчёте это `actual_lis_fhir_journal_get_post201_json_redacted`; рабочие БД не затрагиваются.
+
 | Требование | Проверки в репозитории | Что подтверждается |
 |---|---|---|
 | HTTP/C2, path/query, bearer, Accept/Content-Type, тело POST | `internal/infrastructure/fhir/client_test.go`: `TestReadResourcesAndOriginalSnapshot`, `TestSearchFollowsOpaqueNextWithoutTotal`, `TestCreateOneObservation`; `hisauth/client_test.go`: `TestTechnicalContractAndProbe` | Реальные HTTPS-запросы и исходные JSON-снимки |

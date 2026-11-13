@@ -1,0 +1,27 @@
+{{define "journal"}}
+<div class="journal-toolbar">
+<div><span class="status-pill {{if .Enabled}}status-pill--done{{end}}">{{if .Enabled}}Запись включена{{else}}Запись остановлена{{end}}</span><p class="muted">Обменов в журнале: {{len .Entries}} из {{.Limit}}{{if .Dropped}} · Вытеснено старых записей: {{.Dropped}}{{end}}</p></div>
+<div class="journal-actions">
+{{if .Enabled}}<form method="post" action="/fhir-log/stop"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="0"><button class="button-secondary" type="submit">Остановить запись</button></form>{{else}}<form method="post" action="/fhir-log/start"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="0"><button type="submit">Начать запись</button></form>{{end}}
+<a class="button-link button-secondary" href="/fhir-log">Обновить</a>
+<form method="post" action="/fhir-log/clear"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="0"><button class="button-danger" type="submit">Очистить</button></form>
+</div></div>
+<p class="journal-note">Журнал содержит медицинские данные и хранится только в памяти этой LIS. Перезапуск очищает записи. API key, токены и cookies не показываются; технические запросы авторизации не записываются. Лимит каждого тела JSON — {{.BodyLimitKiB}} КиБ.</p>
+<p class="muted">Статус HTTP относится к ответу HIS. Сохранение результата в локальную историю проверяйте на странице анализа. Запросы metadata могут появляться при проверке индикатора связи.</p>
+{{if .Entries}}<ol class="journal-list">{{range .Entries}}
+<li><details class="journal-entry"><summary><span class="journal-sequence">#{{.ID}}</span><span class="journal-method">{{.Method}}</span><span class="journal-url">{{.URL}}</span><span class="status-pill {{if or (not .Sent) (eq .Status 0) (ge .Status 400)}}status-pill--error{{else}}status-pill--done{{end}}">{{if not .Sent}}Не отправлен{{else if eq .Status 0}}Нет ответа{{else}}{{.Status}}{{end}}</span><span class="journal-time">{{.DurationMS}} мс</span></summary>
+<div class="journal-entry-content"><p class="muted">Начало: {{.StartedAt.Format "02.01.2006 15:04:05.000 UTC"}}{{if .EndpointID}} · Подключение: <code>{{.EndpointID}}</code>{{end}}</p>
+{{if .Failure}}<p class="journal-failure" role="status">{{.Failure}}</p>{{end}}
+{{if .UnknownOutcome}}<p class="journal-failure">HIS могла сохранить результат. Автоматическая повторная отправка не выполняется.</p>{{end}}
+<div class="journal-columns"><section><h2>Запрос LIS → HIS</h2><pre>Accept: {{.Accept}}{{if .RequestContentType}}
+Content-Type: {{.RequestContentType}}{{end}}{{if .Prefer}}
+Prefer: {{.Prefer}}{{end}}{{if .Authenticated}}
+Authorization: Bearer [скрыто]{{end}}</pre>
+<h3>Тело запроса</h3>{{template "journal-body" .RequestBody}}</section>
+<section><h2>Ответ HIS → LIS</h2>{{if .Status}}<pre>HTTP {{.Status}}{{if .ResponseContentType}}
+Content-Type: {{.ResponseContentType}}{{end}}{{if .Location}}
+Location: {{.Location}}{{end}}</pre>{{else}}<p class="muted">HTTP-ответ не получен.</p>{{end}}
+<h3>Тело ответа</h3>{{template "journal-body" .ResponseBody}}</section></div></div>
+</details></li>{{end}}</ol>{{else}}<div class="empty-state">{{if .Enabled}}Записей пока нет. Откройте список анализов или карточку, затем вернитесь и обновите журнал.{{else}}Нажмите «Начать запись», выполните действия в LIS и вернитесь к журналу.{{end}}</div>{{end}}
+{{end}}
+{{define "journal-body"}}{{if .Text}}<pre class="journal-json"><code>{{.Text}}</code></pre><p class="muted">Исходный размер: {{.Bytes}} байт. Секреты и диагностический текст HIS скрыты.</p>{{else if .Note}}<p class="journal-failure">{{.Note}} Исходный размер: {{.Bytes}} байт.</p>{{else}}<p class="muted">Нет тела.</p>{{end}}{{end}}

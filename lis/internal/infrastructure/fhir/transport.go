@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"laboratory-information-system/lis/internal/fhirlog"
 	"laboratory-information-system/lis/internal/integration"
 )
 
@@ -23,8 +24,9 @@ type AccessProvider interface {
 	Access(context.Context, integration.Snapshot) (string, error)
 }
 type Client struct {
-	http   *http.Client
-	tokens AccessProvider
+	http    *http.Client
+	tokens  AccessProvider
+	journal *fhirlog.Journal
 }
 
 // New creates a transport dedicated to medical resources. Credential acquisition
@@ -96,7 +98,27 @@ func transportError(err error, post bool) *Error {
 	return &Error{Kind: "transport", Code: code, UnknownOutcome: post}
 }
 
-func (c *Client) request(ctx context.Context, snapshot integration.Snapshot, method string, target *url.URL, body []byte, want int) ([]byte, http.Header, error) {
+func (c *Client) request(ctx context.Context, snapshot integration.Snapshot, method string, target *url.URL, body []byte, want int) (out []byte, outHeaders http.Header, resultErr error) {
+	span := c.journal.Begin()
+	exchange := fhirlog.Exchange{EndpointID: snapshot.EndpointID, Method: method, URL: target.String(), Accept: "application/fhir+json", RequestBody: body}
+	if method == http.MethodPost {
+		exchange.RequestContentType = "application/fhir+json"
+		exchange.Prefer = "return=representation"
+	}
+	var access string
+	defer func() {
+		if resultErr != nil {
+			var failure *Error
+			if errors.As(resultErr, &failure) {
+				exchange.Failure = failure.Error()
+				exchange.UnknownOutcome = failure.UnknownOutcome
+			} else {
+				exchange.Failure = "Не удалось выполнить запрос"
+			}
+		}
+		c.journal.Record(span, exchange, access)
+	}()
+
 	post := method == http.MethodPost
 	if len(body) > 64<<10 {
 		return nil, nil, badInput()
@@ -104,7 +126,8 @@ func (c *Client) request(ctx context.Context, snapshot integration.Snapshot, met
 	if ctx.Err() != nil {
 		return nil, nil, transportError(ctx.Err(), false)
 	}
-	access, err := c.tokens.Access(ctx, snapshot)
+	var err error
+	access, err = c.tokens.Access(ctx, snapshot)
 	if err != nil || access == "" || strings.ContainsAny(access, "\r\n") {
 		return nil, nil, &Error{Kind: "credentials", Code: "access_unavailable"}
 	}
@@ -119,12 +142,18 @@ func (c *Client) request(ctx context.Context, snapshot integration.Snapshot, met
 		req.Header.Set("Prefer", "return=representation")
 	}
 	req.GetBody = nil // Never let a redirect or retry mechanism replay a medical POST.
+	exchange.Authenticated = true
+	exchange.Sent = true
 	response, err := c.http.Do(req)
 	if err != nil {
 		return nil, nil, transportError(err, post)
 	}
 	defer response.Body.Close()
+	exchange.Status = response.StatusCode
+	exchange.ResponseContentType = response.Header.Get("Content-Type")
+	exchange.Location = response.Header.Get("Location")
 	raw, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
+	exchange.ResponseBody = raw
 	if err != nil {
 		return nil, nil, &Error{Kind: "transport", HTTPStatus: response.StatusCode, Code: "incomplete_response", UnknownOutcome: post}
 	}

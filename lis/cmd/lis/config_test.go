@@ -66,3 +66,25 @@ func TestAllowedHostsConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestFHIRJournalConfiguration(t *testing.T) {
+	for _, test := range []struct {
+		value            string
+		enabled, invalid bool
+	}{
+		{"", false, false}, {"true", true, false}, {"false", false, false}, {"broken", false, true},
+	} {
+		cfg, err := loadConfig(func(key string) string {
+			if key == "LIS_DB_DSN" {
+				return "postgres://example/lis"
+			}
+			if key == "LIS_FHIR_LOG_ENABLED" {
+				return test.value
+			}
+			return ""
+		}, nil)
+		if (err != nil) != test.invalid || (err == nil && cfg.fhirLogEnabled != test.enabled) {
+			t.Fatalf("journal configuration value=%q error=%v", test.value, err)
+		}
+	}
+}
