@@ -39,6 +39,26 @@ func (s *Store) save(ctx context.Context, details requests.Details, idempotent b
 		return "", errors.New("history unavailable")
 	}
 	defer tx.Rollback(ctx)
+	var origin string
+	if err = tx.QueryRow(ctx, `SELECT regexp_replace(his_origin, ':443$', '') FROM integration_connections WHERE his_endpoint_id=$1`, details.Snapshot.EndpointID).Scan(&origin); err != nil {
+		return "", errors.New("history source unavailable")
+	}
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('lis-history:' || $1, 0))`, origin); err != nil {
+		return "", errors.New("history unavailable")
+	}
+	existing, err := existingHistory(ctx, tx, origin, details)
+	if err == nil {
+		if !idempotent {
+			return "", analyses.ErrHistoryConflict
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return "", errors.New("history commit failed")
+		}
+		return existing, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
 	var id string
 	query := `INSERT INTO completed_analyses(id,his_endpoint_id,service_request_id,observation_id,patient_id,practitioner_id,loinc_code,test_name,patient_name,result_value,authored_at,issued_at,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`
 	if idempotent {
@@ -46,7 +66,7 @@ func (s *Store) save(ctx context.Context, details requests.Details, idempotent b
 	}
 	err = tx.QueryRow(ctx, query+" RETURNING id::text", details.Snapshot.EndpointID, details.Order.ID, r.ID, details.Patient.ID, details.Practitioner.ID, details.Order.LOINC, details.Order.Name, details.Patient.Name, r.Value, details.Order.AuthoredAt, r.IssuedAt, details.Order.JSON, details.Patient.JSON, details.Practitioner.JSON, r.JSON).Scan(&id)
 	if idempotent && errors.Is(err, pgx.ErrNoRows) {
-		id, err = existingHistory(ctx, tx, details)
+		id, err = existingHistory(ctx, tx, origin, details)
 	}
 
 	if errors.Is(err, analyses.ErrHistoryConflict) {
@@ -92,7 +112,7 @@ func (s *Store) List(ctx context.Context, q analyses.HistoryQuery) (analyses.His
 		return analyses.HistoryPage{}, errors.New("invalid history query")
 	}
 	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(q.Search)) + "%"
-	rows, err := s.pool.Query(ctx, `SELECT h.id::text,h.his_endpoint_id::text,h.saved_at,h.service_request_snapshot,h.patient_snapshot,h.practitioner_snapshot,h.observation_snapshot,c.display_name,c.his_origin FROM completed_analyses h JOIN integration_connections c ON c.his_endpoint_id=h.his_endpoint_id WHERE ($1='' OR patient_name ILIKE $2 OR test_name ILIKE $2 OR loinc_code ILIKE $2 OR result_value ILIKE $2 OR service_request_id::text ILIKE $2 OR observation_id::text ILIKE $2 OR h.his_endpoint_id::text ILIKE $2) AND ($3::timestamptz IS NULL OR (h.saved_at,h.id)<($3::timestamptz,$4::uuid)) ORDER BY h.saved_at DESC,h.id DESC LIMIT $5`, strings.TrimSpace(q.Search), pattern, nullableTime(q.Before), nullableID(q), q.Limit+1)
+	rows, err := s.pool.Query(ctx, historyRowsSQL+`SELECT h.id::text,h.his_endpoint_id::text,h.saved_at,h.service_request_snapshot,h.patient_snapshot,h.practitioner_snapshot,h.observation_snapshot,h.display_name,h.his_origin FROM completed_analyses_history h WHERE ($1='' OR patient_name ILIKE $2 OR test_name ILIKE $2 OR loinc_code ILIKE $2 OR result_value ILIKE $2 OR service_request_id::text ILIKE $2 OR observation_id::text ILIKE $2 OR h.his_endpoint_id::text ILIKE $2) AND ($3::timestamptz IS NULL OR (h.saved_at,h.id)<($3::timestamptz,$4::uuid)) ORDER BY h.saved_at DESC,h.id DESC LIMIT $5`, strings.TrimSpace(q.Search), pattern, nullableTime(q.Before), nullableID(q), q.Limit+1)
 	if err != nil {
 		return analyses.HistoryPage{}, errors.New("history unavailable")
 	}
@@ -126,22 +146,33 @@ func nullableID(q analyses.HistoryQuery) any {
 	return q.BeforeID
 }
 
-func existingHistory(ctx context.Context, tx pgx.Tx, details requests.Details) (string, error) {
-	var existing analyses.Record
-	var orderJSON, patientJSON, doctorJSON, resultJSON []byte
-	err := tx.QueryRow(ctx, `SELECT id::text,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot FROM completed_analyses WHERE his_endpoint_id=$1 AND service_request_id=$2`, details.Snapshot.EndpointID, details.Order.ID).Scan(&existing.ID, &orderJSON, &patientJSON, &doctorJSON, &resultJSON)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", analyses.ErrHistoryConflict
-	}
+func existingHistory(ctx context.Context, tx pgx.Tx, origin string, details requests.Details) (string, error) {
+	rows, err := tx.Query(ctx, historyRowsSQL+`SELECT id::text,service_request_snapshot,patient_snapshot,practitioner_snapshot,observation_snapshot FROM completed_analyses_history WHERE history_origin=$1 AND (service_request_id=$2 OR observation_id=$3)`, origin, details.Order.ID, details.Result.ID)
 	if err != nil {
 		return "", errors.New("history lookup failed")
 	}
-	existing.Details, err = hisrequests.ArchivedDetails(orderJSON, patientJSON, doctorJSON, resultJSON)
-	if err != nil {
-		return "", errors.New("invalid history record")
+	defer rows.Close()
+	var found string
+	for rows.Next() {
+		var id string
+		var orderJSON, patientJSON, doctorJSON, resultJSON []byte
+		if err = rows.Scan(&id, &orderJSON, &patientJSON, &doctorJSON, &resultJSON); err != nil {
+			return "", errors.New("history lookup failed")
+		}
+		existing, err := hisrequests.ArchivedDetails(orderJSON, patientJSON, doctorJSON, resultJSON)
+		if err != nil {
+			return "", errors.New("invalid history record")
+		}
+		if found != "" || !sameResult(existing, details) {
+			return "", analyses.ErrHistoryConflict
+		}
+		found = id
 	}
-	if !sameResult(existing.Details, details) {
-		return "", analyses.ErrHistoryConflict
+	if rows.Err() != nil {
+		return "", errors.New("history lookup failed")
 	}
-	return existing.ID, nil
+	if found == "" {
+		return "", pgx.ErrNoRows
+	}
+	return found, nil
 }

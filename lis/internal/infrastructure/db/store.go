@@ -36,6 +36,6 @@ func (s *Store) HasConnection(ctx context.Context) (bool, error) {
 
 func (s *Store) CompletedCount(ctx context.Context) (int, error) {
 	var count int
-	err := s.pool.QueryRow(ctx, "SELECT count(*) FROM completed_analyses").Scan(&count)
+	err := s.pool.QueryRow(ctx, historyRowsSQL+"SELECT count(*) FROM completed_analyses_history").Scan(&count)
 	return count, err
 }
