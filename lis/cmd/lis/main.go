@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"laboratory-information-system/lis/internal/analyses"
+	"laboratory-information-system/lis/internal/fhirlog"
 	"laboratory-information-system/lis/internal/httpui"
 	"laboratory-information-system/lis/internal/infrastructure/db"
 	"laboratory-information-system/lis/internal/infrastructure/fhir"
@@ -64,21 +65,24 @@ func run() error {
 			return errors.New("cannot read public HIS CA certificate")
 		}
 	}
+	journal := fhirlog.New(cfg.fhirLogEnabled)
 	auth, err := hisauth.New(ca)
 	if err != nil {
 		return err
 	}
+	auth = auth.WithJournal(journal)
 	connections := integration.NewService(store.Connections(), cipher, auth)
 	medical, err := fhir.New(ca, connections)
 	if err != nil {
 		return err
 	}
+	medical = medical.WithJournal(journal)
 	source := hisrequests.New(medical)
 	queue := requests.NewService(connections, source)
 	perform := analyses.NewService(queue, source, store)
 	server := &http.Server{
 		Addr:              cfg.address,
-		Handler:           guard(httpui.NewHandler(httpui.Dependencies{Store: store, Connections: connections, Requests: queue, NavigationCipher: cipher, Analyses: perform, Archive: store, HistoryLookup: store, Recovery: analyses.NewRecovery(queue, store)})),
+		Handler:           guard(httpui.NewHandler(httpui.Dependencies{FHIRJournal: journal, Store: store, Connections: connections, Requests: queue, NavigationCipher: cipher, Analyses: perform, Archive: store, HistoryLookup: store, Recovery: analyses.NewRecovery(queue, store)})),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      60 * time.Second,

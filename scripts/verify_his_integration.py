@@ -2,6 +2,7 @@
 """Exercise the actual Go LIS UI against a fresh, isolated .NET HIS L10."""
 import argparse
 from datetime import datetime
+import html
 import json
 import os
 from pathlib import Path
@@ -62,12 +63,14 @@ def start_lis(tools, docker, image, workspace, ca):
     environment = tools.clean_environment()
     environment.update(LIS_HTTP_ADDR='0.0.0.0:8080', LIS_ALLOWED_HOSTS='127.0.0.1:' + str(port),
         LIS_DB_DSN='postgres://postgres:' + password + '@lis-db:5432/lis?sslmode=disable',
-        LIS_MASTER_KEY_FILE='/run/lis/master.key', LIS_HIS_CA_FILE='/run/lis/ca.pem')
+        LIS_MASTER_KEY_FILE='/run/lis/master.key', LIS_HIS_CA_FILE='/run/lis/ca.pem',
+        LIS_FHIR_LOG_ENABLED='true')
     name = docker.prefix + '-lis'
     docker.start(name, *tools.container_user(), '--publish', '127.0.0.1:' + str(port) + ':8080',
         '--mount', 'type=bind,src=' + str(private) + ',dst=/run/lis,readonly',
         '--env', 'LIS_HTTP_ADDR', '--env', 'LIS_ALLOWED_HOSTS', '--env', 'LIS_DB_DSN',
-        '--env', 'LIS_MASTER_KEY_FILE', '--env', 'LIS_HIS_CA_FILE', image, environment=environment)
+        '--env', 'LIS_MASTER_KEY_FILE', '--env', 'LIS_HIS_CA_FILE',
+        '--env', 'LIS_FHIR_LOG_ENABLED', image, environment=environment)
     browser = Browser('http://127.0.0.1:' + str(port))
     wait_lis(browser)
     return browser
@@ -145,6 +148,17 @@ def check_ui(tools, docker, browser, admin, doctor, reader, record, orders, key,
     if 'Отрицательно' not in body or '/perform' in body:
         raise ValueError('The completed HIS order was not read-only in LIS.')
     report['checks'].append('lis_confirm_his_201_emr_value_issued_readonly_replay_blocked')
+    _, journal_body, _ = browser.request('/fhir-log')
+    journal = html.unescape(journal_body)
+    for expected in ('Запись включена', 'GET', 'POST', '/fhir/metadata', '/fhir/Observation',
+                     'HTTP 201', 'application/fhir+json', '"resourceType": "Observation"',
+                     '"valueString": "Отрицательно"', 'Authorization: Bearer [скрыто]', result['id']):
+        if expected not in journal:
+            raise ValueError('The FHIR journal omitted an actual exchange field: ' + expected)
+    for forbidden in ('/api/service-auth/token', '/api/service-auth/refresh', key):
+        if forbidden in journal:
+            raise ValueError('The FHIR journal exposed credentials or a technical authorization request.')
+    report['checks'].append('actual_lis_fhir_journal_get_post201_json_redacted')
     # Force only LOCAL persistence to fail; the real HIS receives its one POST normally.
     sql(docker, 'lis-db', 'lis', "CREATE FUNCTION reject_history() RETURNS trigger LANGUAGE plpgsql AS $$ "
         "BEGIN RAISE EXCEPTION 'Synthetic T8 persistence failure'; END $$; "

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"laboratory-information-system/lis/internal/analyses"
+	"laboratory-information-system/lis/internal/fhirlog"
 	"laboratory-information-system/lis/internal/integration"
 	"laboratory-information-system/lis/internal/requests"
 	"laboratory-information-system/lis/web"
@@ -16,7 +17,9 @@ import (
 
 type page struct {
 	HideAnalysesNav, HideHistoryNav bool
+	ShowFHIRJournal                 bool
 	ShowConnectionStatus            bool
+	Journal                         *journalView
 	Title                           string
 	Error                           string
 	Message                         string
@@ -39,6 +42,7 @@ type Storage interface {
 }
 
 type handler struct {
+	journal       *fhirlog.Journal
 	store         Storage
 	template      *template.Template
 	integration   *integration.Service
@@ -51,6 +55,7 @@ type handler struct {
 }
 
 type Dependencies struct {
+	FHIRJournal      *fhirlog.Journal
 	Store            Storage
 	Connections      *integration.Service
 	Requests         *requests.Service
@@ -63,7 +68,7 @@ type Dependencies struct {
 
 // NewHandler registers pages with explicit instance-local dependencies.
 func NewHandler(deps Dependencies) http.Handler {
-	h := handler{store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, historyLookup: deps.HistoryLookup, recovery: deps.Recovery, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
+	h := handler{journal: deps.FHIRJournal, store: deps.Store, integration: deps.Connections, requests: deps.Requests, analyses: deps.Analyses, archive: deps.Archive, historyLookup: deps.HistoryLookup, recovery: deps.Recovery, template: template.Must(web.PageTemplate()), navigation: navigation{cipher: deps.NavigationCipher, now: time.Now}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/connection", http.StatusSeeOther) })
 	h.registerHealth(mux)
@@ -73,6 +78,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	h.registerHistory(mux)
 	h.registerPerform(mux)
 	h.registerRecovery(mux)
+	h.registerFHIRJournal(mux)
 	mux.Handle("GET /static/perform.js", web.StaticHandler())
 	mux.Handle("GET /static/connection.js", web.StaticHandler())
 	return http.NewCrossOriginProtection().Handler(h.requireConnection(mux))
@@ -84,6 +90,7 @@ func (h handler) render(w http.ResponseWriter, content page) {
 
 func (h handler) renderStatus(w http.ResponseWriter, content page, status int) {
 	content.ShowConnectionStatus = h.integration != nil
+	content.ShowFHIRJournal = h.journal != nil
 	var body bytes.Buffer
 	if err := h.template.ExecuteTemplate(&body, "page.html", content); err != nil {
 		http.Error(w, "Не удалось отобразить страницу", http.StatusInternalServerError)

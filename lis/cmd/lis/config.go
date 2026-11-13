@@ -3,21 +3,30 @@ package main
 import (
 	"errors"
 	"net"
+	"strconv"
 	"strings"
 )
 
 type config struct {
-	dsn           string
-	address       string
-	migration     string
-	masterKeyFile string
-	caFile        string
-	allowedHosts  []string
+	fhirLogEnabled bool
+	dsn            string
+	address        string
+	migration      string
+	masterKeyFile  string
+	caFile         string
+	allowedHosts   []string
 }
 
 // loadConfig validates configuration before any network or database operations.
 func loadConfig(getenv func(string) string, args []string) (config, error) {
 	cfg := config{dsn: getenv("LIS_DB_DSN"), address: getenv("LIS_HTTP_ADDR"), masterKeyFile: getenv("LIS_MASTER_KEY_FILE"), caFile: getenv("LIS_HIS_CA_FILE")}
+	if value := getenv("LIS_FHIR_LOG_ENABLED"); value != "" {
+		var err error
+		cfg.fhirLogEnabled, err = strconv.ParseBool(value)
+		if err != nil {
+			return config{}, errors.New("LIS_FHIR_LOG_ENABLED must be true or false")
+		}
+	}
 	if cfg.dsn == "" {
 		return config{}, errors.New("LIS_DB_DSN is required")
 	}
