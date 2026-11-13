@@ -18,6 +18,7 @@ type page struct {
 	HideAnalysesNav, HideHistoryNav bool
 	ShowConnectionStatus            bool
 	Title                           string
+	Error                           string
 	Message                         string
 	Detail                          string
 	Form                            *connectionForm

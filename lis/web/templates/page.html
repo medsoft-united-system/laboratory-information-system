@@ -66,6 +66,10 @@ input[type=radio]{accent-color:var(--accent);min-height:0;padding:0;margin:0 8px
 fieldset{border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin:24px 0}
 legend{font-size:14px;font-weight:600;padding:0 6px}
 fieldset label{display:block;margin:10px 0;font-size:14px}
+.alert-error{display:flex;gap:14px;align-items:flex-start;margin:0 0 28px;padding:18px 20px;border:1px solid #e8b8b5;border-left:4px solid #bd3931;border-radius:10px;background:#fff3f2;color:#862820}
+.alert-error-icon{display:grid;place-items:center;flex-shrink:0;width:24px;height:24px;border:1px solid currentColor;border-radius:50%;font-weight:700;line-height:1}
+.alert-error strong{display:block;font-size:15px}
+.alert-error p{margin:5px 0 0;font-size:14px;overflow-wrap:anywhere}
 .field-error,#value-error{color:var(--danger);font-size:14px}
 #value-error:empty{display:none}
 .toolbar,.search-form{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;background:#f6f9fa;border:1px solid var(--border);border-radius:12px;padding:18px;margin:0 0 20px}
@@ -157,6 +161,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
 </div></header>
 <main id="content" tabindex="-1"{{if .Form}} class="page-connection"{{end}}><article>
 <div class="page-heading"><h1>{{.Title}}</h1>{{if and .Message (ne .Message .Title)}}<p class="status">{{.Message}}</p>{{end}}{{if .Detail}}<p class="page-description">{{.Detail}}</p>{{end}}</div>
+{{if .Error}}<div class="alert-error" role="alert"><span class="alert-error-icon" aria-hidden="true">!</span><div><strong>Не удалось подключиться</strong><p id="connection-error-message">{{.Error}}</p></div></div>{{end}}
 {{if .Form}}{{template "connection" .Form}}{{end}}{{if .Queue}}{{template "queue" .Queue}}{{end}}{{if .Order}}{{template "order" .Order}}{{end}}{{if .Perform}}{{template "perform" .Perform}}{{end}}{{if .CheckURL}}<p><a class="button-link button-secondary" href="{{.CheckURL}}">Открыть анализ</a></p>{{end}}{{if .History}}{{template "history" .History}}{{end}}{{if .Recovery}}{{template "recovery" .Recovery}}{{end}}{{if .RestoreURL}}<p><a class="button-link button-secondary" href="{{.RestoreURL}}">Восстановить историю</a></p>{{end}}
 </article></main>
 {{if or .ShowConnectionStatus .Form}}<script src="/static/connection.js" defer></script>{{end}}

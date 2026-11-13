@@ -15,10 +15,10 @@
 {{if .HasKey}}<label><input type="radio" name="identity" value="replace"{{if eq .Identity "replace"}} checked{{end}}> Та же клиника — заменить ключ</label>{{end}}
 <label><input type="radio" name="identity" value="new"{{if eq .Identity "new"}} checked{{end}}> Другая клиника</label>
 </fieldset>{{else}}<input type="hidden" name="identity" value="new">{{end}}
-<p><label><span class="field-label">Название клиники</span><input name="name" value="{{.Name}}" maxlength="80" placeholder="Например, Городская клиника" size="45"></label></p>
-<p><label><span class="field-label">Адрес HIS</span><input name="origin" type="url" required value="{{.Origin}}" placeholder="https://his.example" size="45"></label></p>
-<div data-key-field{{if not .NeedsKey}} hidden{{end}}><p><label><span class="field-label">Ключ доступа</span><input name="apiKey" type="password" autocomplete="new-password" maxlength="8192" {{if .NeedsKey}}required{{else}}disabled{{end}} size="45"></label></p></div>
-{{if .HasKey}}<noscript><p><label><span class="field-label">Новый ключ доступа, если требуется</span><input name="apiKey" type="password" autocomplete="new-password" maxlength="8192" size="45"></label><span class="field-hint">Для той же клиники оставьте поле пустым. Для другой введите её ключ.</span></p></noscript>{{end}}
+<p><label><span class="field-label">Название клиники</span><input name="name" {{if eq .InvalidField "name"}}aria-invalid="true" aria-describedby="connection-error-message"{{end}} value="{{.Name}}" maxlength="80" placeholder="Например, Городская клиника" size="45"></label></p>
+<p><label><span class="field-label">Адрес HIS</span><input name="origin" {{if eq .InvalidField "origin"}}aria-invalid="true" aria-describedby="connection-error-message"{{end}} type="url" required value="{{.Origin}}" placeholder="https://his.example" size="45"></label></p>
+<div data-key-field{{if not .NeedsKey}} hidden{{end}}><p><label><span class="field-label">Ключ доступа</span><input name="apiKey" {{if eq .InvalidField "apiKey"}}aria-invalid="true" aria-describedby="connection-error-message"{{end}} type="password" autocomplete="new-password" maxlength="8192" {{if .NeedsKey}}required{{else}}disabled{{end}} size="45"></label></p></div>
+{{if .HasKey}}<noscript><p><label><span class="field-label">Новый ключ доступа, если требуется</span><input name="apiKey" {{if eq .InvalidField "apiKey"}}aria-invalid="true" aria-describedby="connection-error-message"{{end}} type="password" autocomplete="new-password" maxlength="8192" size="45"></label><span class="field-hint">Для той же клиники оставьте поле пустым. Для другой введите её ключ.</span></p></noscript>{{end}}
 <p><button type="submit">Подключиться</button></p>
 </form>
 {{end}}

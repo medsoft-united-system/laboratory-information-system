@@ -81,6 +81,9 @@ func TestConnectionFormCSRFAndSecretMasking(t *testing.T) {
 	if response.Code != 200 || !strings.Contains(response.Body.String(), "Подключено") {
 		t.Fatalf("check: %d %s", response.Code, response.Body.String())
 	}
+	if strings.Contains(response.Body.String(), `role="alert"`) {
+		t.Fatal("successful connection displayed as an error")
+	}
 	get = httptest.NewRecorder()
 	handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/connection", nil))
 	for _, secret := range []string{"api-key-secret", "access-secret", "refresh-secret"} {

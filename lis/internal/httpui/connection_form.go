@@ -3,9 +3,9 @@ package httpui
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,7 +15,7 @@ import (
 )
 
 type connectionForm struct {
-	Origin, EndpointID, Name, CSRF, Identity                                     string
+	Origin, EndpointID, Name, CSRF, Identity, InvalidField                       string
 	Version                                                                      int64
 	HasKey, NeedsKey, Configured, Reconnect, ConnectedOnce, Disconnected, Active bool
 }
@@ -36,6 +36,14 @@ func csrfToken(w http.ResponseWriter, r *http.Request) (string, error) {
 }
 
 func (h handler) connectionPage(w http.ResponseWriter, r *http.Request, message string) {
+	h.renderConnection(w, r, message, nil)
+}
+
+func (h handler) connectionError(w http.ResponseWriter, r *http.Request, failure error) {
+	h.renderConnection(w, r, "", failure)
+}
+
+func (h handler) renderConnection(w http.ResponseWriter, r *http.Request, message string, failure error) {
 	content := page{Title: "Подключение", Message: "Подключитесь к медицинской системе", Detail: "Введите адрес клиники и ключ доступа.", HideAnalysesNav: true, HideHistoryNav: true}
 	if h.integration == nil {
 		if !h.loadConnection(w, r, &content) {
@@ -48,7 +56,10 @@ func (h handler) connectionPage(w http.ResponseWriter, r *http.Request, message 
 	defer cancel()
 	view, err := h.integration.View(ctx)
 	if err != nil {
-		http.Error(w, "Не удалось загрузить подключение", 503)
+		content.Error = integration.ErrSettingsUnavailable.Error()
+		content.Message = ""
+		content.Detail = ""
+		h.renderStatus(w, content, http.StatusServiceUnavailable)
 		return
 	}
 	csrf, err := csrfToken(w, r)
@@ -89,101 +100,99 @@ func (h handler) connectionPage(w http.ResponseWriter, r *http.Request, message 
 	if message != "" {
 		content.Message = message
 	}
-	h.render(w, content)
-}
-
-func parseConnectionForm(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Некорректная или слишком большая форма", http.StatusBadRequest)
-		return 0, false
+	if failure != nil {
+		content.Error = connectionErrorMessage(failure)
+		content.Message = ""
+		content.Detail = ""
+		content.Form.InvalidField = connectionErrorField(failure)
+		if content.Form.InvalidField == "apiKey" && !active {
+			content.Form.NeedsKey = true
+			if view.HasKey {
+				content.Form.Identity = "replace"
+			}
+		}
 	}
-	cookie, err := r.Cookie("lis_csrf")
-	if err != nil || len(cookie.Value) != 64 || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(r.PostForm.Get("csrf"))) != 1 {
-		http.Error(w, "Проверка CSRF не пройдена", http.StatusForbidden)
-		return 0, false
+	status := http.StatusOK
+	var formFailure connectionFormError
+	if errors.As(failure, &formFailure) {
+		status = formFailure.status()
 	}
-	version, err := strconv.ParseInt(r.PostForm.Get("version"), 10, 64)
-	if err != nil || version < 0 {
-		http.Error(w, "Некорректная версия настроек", http.StatusBadRequest)
-		return 0, false
-	}
-	return version, true
+	h.renderStatus(w, content, status)
 }
 
 func (h handler) saveConnection(w http.ResponseWriter, r *http.Request) {
-	version, ok := parseConnectionForm(w, r)
+	version, ok := h.connectionVersion(w, r)
 	if !ok {
 		return
 	}
 	identity := r.PostForm.Get("identity")
 	if identity == "replace" {
 		if strings.TrimSpace(r.PostForm.Get("apiKey")) == "" {
-			h.connectionPage(w, r, "Введите новый ключ доступа")
+			h.connectionError(w, r, integration.ErrNewKeyRequired)
 			return
 		}
 		identity = "same"
 	}
 	if identity != "same" && identity != "new" {
-		http.Error(w, "Выберите клинику", 400)
+		h.connectionError(w, r, errInvalidConnectionChoice)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	before, err := h.integration.View(ctx)
 	if err != nil {
-		h.connectionPage(w, r, "Не удалось загрузить подключение")
+		h.connectionError(w, r, integration.ErrSettingsUnavailable)
 		return
 	}
 	origin, err := integration.ParseOrigin(r.PostForm.Get("origin"))
 	if err != nil {
-		h.connectionPage(w, r, "Введите полный HTTPS-адрес клиники")
+		h.connectionError(w, r, err)
 		return
 	}
 	if before.ConnectedOnce && !before.Disconnected && (identity == "new" || origin.String() != before.Origin) {
-		h.connectionPage(w, r, "Сначала отключите текущую клинику")
+		h.connectionError(w, r, integration.ErrDisconnectRequired)
 		return
 	}
 	err = h.integration.SaveSettingsNamed(ctx, origin.String(), r.PostForm.Get("apiKey"), r.PostForm.Get("name"), identity == "new", version)
 	if err != nil {
-		h.connectionPage(w, r, err.Error())
+		h.connectionError(w, r, err)
 		return
 	}
 	current, err := h.integration.View(ctx)
 	if err != nil {
-		h.connectionPage(w, r, "Не удалось загрузить подключение")
+		h.connectionError(w, r, integration.ErrSettingsUnavailable)
 		return
 	}
 	if current.Reconnect || current.Disconnected || !current.ConnectedOnce {
 		if err = h.integration.Connect(ctx, current.Version); err != nil {
-			h.connectionPage(w, r, "Не удалось подключиться. Проверьте адрес и ключ доступа.")
+			h.connectionError(w, r, err)
 			return
 		}
 	}
 	http.Redirect(w, r, "/requests", http.StatusSeeOther)
 }
 func (h handler) checkConnection(w http.ResponseWriter, r *http.Request) {
-	version, ok := parseConnectionForm(w, r)
+	version, ok := h.connectionVersion(w, r)
 	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	if err := h.integration.Connect(ctx, version); err != nil {
-		h.connectionPage(w, r, "Не удалось подключиться. Проверьте адрес и ключ доступа.")
+		h.connectionError(w, r, err)
 		return
 	}
 	h.connectionPage(w, r, "Подключено")
 }
 func (h handler) disconnectConnection(w http.ResponseWriter, r *http.Request) {
-	version, ok := parseConnectionForm(w, r)
+	version, ok := h.connectionVersion(w, r)
 	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := h.integration.Disconnect(ctx, version); err != nil {
-		h.connectionPage(w, r, "Подключение изменилось. Обновите страницу.")
+		h.connectionError(w, r, err)
 		return
 	}
 	http.Redirect(w, r, "/connection", http.StatusSeeOther)
