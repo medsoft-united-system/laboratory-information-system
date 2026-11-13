@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"laboratory-information-system/lis/internal/fhirlog"
 	"laboratory-information-system/lis/internal/integration"
 )
 
@@ -65,6 +66,8 @@ func TestTechnicalContractAndProbe(t *testing.T) {
 	}))
 	defer server.Close()
 	client := trusted(t, server)
+	journal := fhirlog.New(true)
+	client = client.WithJournal(journal)
 	origin, _ := integration.ParseOrigin(server.URL + "/fhir")
 	tokens, err := client.Token(context.Background(), origin, "opaque-key")
 	if err != nil || tokens.Access != "bearer" {
@@ -78,6 +81,16 @@ func TestTechnicalContractAndProbe(t *testing.T) {
 	}
 	if calls.Load() != 4 {
 		t.Fatalf("calls=%d", calls.Load())
+	}
+	entries := journal.Snapshot().Entries
+	if len(entries) != 1 || !strings.HasSuffix(entries[0].URL, "/fhir/metadata") || !strings.Contains(entries[0].ResponseBody.Text, "CapabilityStatement") {
+		t.Fatal("journal omitted metadata or captured technical credentials")
+	}
+	raw, _ := json.Marshal(entries)
+	for _, secret := range []string{"opaque-key", "opaque-refresh", "bearer"} {
+		if strings.Contains(string(raw), secret) {
+			t.Fatal("technical credentials retained by journal")
+		}
 	}
 }
 
