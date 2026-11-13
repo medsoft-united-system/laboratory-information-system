@@ -1,8 +1,28 @@
 {{define "history"}}
-<form class="search-form" method="get" action="/history"><label>Поиск по локальной истории <input name="q" value="{{.Search}}" size="30" maxlength="200"></label> <button type="submit">Найти</button> <a href="/history">Сбросить</a></form>
-{{if .Rows}}<div class="table-scroll"><table><caption>Сохранённые результаты</caption><thead><tr><th>Пациент</th><th>Анализ</th><th>Результат</th><th>Дата результата</th><th>Сохранено</th><th>Клиника</th><th>Карточка</th></tr></thead><tbody>{{range .Rows}}<tr><td class="cell-primary">{{.Patient}}</td><td>{{.Test}}</td><td class="cell-primary">{{.Value}}</td><td>{{.Issued}}</td><td>{{.Saved}}</td><td>{{if .Connection}}{{.Connection}}{{else}}Клиника{{end}}<br><span class="muted">{{.Origin}}</span><details><summary>Номера документов</summary><p>Подключение: <code>{{.EndpointID}}</code><br>Анализ: <code>{{.OrderID}}</code><br>Результат: <code>{{.ResultID}}</code></p></details></td><td><a href="{{.URL}}">Открыть</a></td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty-state">По заданным условиям записей нет.</div>{{end}}
+<form class="search-form" method="get" action="/history"><label>Поиск по истории<input name="q" value="{{.Search}}" placeholder="Пациент, анализ или результат" maxlength="200"></label><button type="submit">Найти</button>{{if .Search}}<a href="/history">Сбросить</a>{{end}}</form>
+{{if .Rows}}
+<p class="list-meta">Записей на странице: {{len .Rows}}</p>
+<ul class="history-list" aria-label="Сохранённые результаты">
+{{range .Rows}}<li class="history-record">
+<div class="history-record-main">
+<div class="history-patient"><p class="eyebrow">Пациент</p><h2>{{.Patient}}</h2><p class="history-test">{{.Test}}</p></div>
+<div class="history-result"><p class="eyebrow">Результат</p><p class="history-value">{{.Value}}</p><p class="history-date"><span>Дата результата</span>{{.Issued}}</p></div>
+<a class="button-link button-secondary history-open" href="{{.URL}}">Открыть</a>
+</div>
+<div class="history-record-footer"><p class="history-source">{{if and .Connection (ne .Connection .Origin)}}{{.Connection}}{{else}}Клиника{{end}}</p>
+<details class="history-details"><summary>Сведения о записи</summary><dl>
+<div><dt>Сохранено</dt><dd>{{.Saved}}</dd></div>
+<div><dt>Адрес клиники</dt><dd>{{.Origin}}</dd></div>
+<div><dt>Подключение</dt><dd><code>{{.EndpointID}}</code></dd></div>
+<div><dt>Анализ</dt><dd><code>{{.OrderID}}</code></dd></div>
+<div><dt>Результат</dt><dd><code>{{.ResultID}}</code></dd></div>
+</dl></details></div>
+</li>{{end}}
+</ul>
+{{else}}<div class="empty-state">{{if .Search}}По вашему запросу ничего не найдено. Попробуйте другое имя или название анализа.{{else}}Здесь появятся сохранённые результаты анализов.{{end}}</div>{{end}}
 {{if .Next}}<p class="pagination"><a class="button-link button-secondary" rel="next" href="{{.Next}}">Следующая страница</a></p>{{end}}
 {{end}}
+
 {{define "recovery"}}
 <p>Назначение: <code>{{.ID}}</code></p>
 <p>Сохранённый в клинике результат будет добавлен в вашу историю.</p>

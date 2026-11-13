@@ -16,7 +16,9 @@ import (
 
 type page struct {
 	HideAnalysesNav, HideHistoryNav bool
+	ShowConnectionStatus            bool
 	Title                           string
+	Error                           string
 	Message                         string
 	Detail                          string
 	Form                            *connectionForm
@@ -81,6 +83,7 @@ func (h handler) render(w http.ResponseWriter, content page) {
 }
 
 func (h handler) renderStatus(w http.ResponseWriter, content page, status int) {
+	content.ShowConnectionStatus = h.integration != nil
 	var body bytes.Buffer
 	if err := h.template.ExecuteTemplate(&body, "page.html", content); err != nil {
 		http.Error(w, "Не удалось отобразить страницу", http.StatusInternalServerError)
@@ -90,7 +93,7 @@ func (h handler) renderStatus(w http.ResponseWriter, content page, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	policy := "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-	if content.Perform != nil || content.Form != nil {
+	if content.Perform != nil || content.Form != nil || content.ShowConnectionStatus {
 		policy += "; script-src 'self'; connect-src 'self'"
 	}
 	w.Header().Set("Content-Security-Policy", policy)

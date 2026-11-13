@@ -8,7 +8,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -36,16 +35,20 @@ func New(ca []byte) (*Client, error) {
 func safeTransportError(err error) error {
 	var cert *tls.CertificateVerificationError
 	if errors.As(err, &cert) {
-		return errors.New("Сертификат HIS не прошёл проверку CA или hostname")
+		return integration.ErrCertificate
 	}
 	var timeout net.Error
 	if errors.As(err, &timeout) && timeout.Timeout() {
-		return errors.New("HIS не ответила вовремя; исход запроса неизвестен, требуется переподключение")
+		return integration.ErrTimeout
 	}
 	if errors.Is(err, context.Canceled) {
-		return errors.New("Запрос к HIS отменён")
+		return integration.ErrCancelled
 	}
-	return errors.New("Не удалось связаться с HIS")
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return integration.ErrDNS
+	}
+	return integration.ErrUnavailable
 }
 
 func (c *Client) request(ctx context.Context, origin integration.Origin, path, bearer string, body any, fhir bool, target any) error {
@@ -55,16 +58,16 @@ func (c *Client) request(ctx context.Context, origin integration.Origin, path, b
 	if body != nil {
 		data, err = json.Marshal(body)
 		if err != nil {
-			return errors.New("Не удалось сформировать запрос")
+			return integration.ErrProtocol
 		}
 		if len(data) > 64<<10 {
-			return errors.New("Слишком большой запрос к HIS")
+			return integration.ErrProtocol
 		}
 		method = http.MethodPost
 	}
 	req, err := http.NewRequestWithContext(ctx, method, origin.String()+path, bytes.NewReader(data))
 	if err != nil {
-		return errors.New("Некорректный адрес HIS")
+		return integration.ErrInvalidOrigin
 	}
 	accept := "application/json"
 	if fhir {
@@ -86,30 +89,41 @@ func (c *Client) request(ctx context.Context, origin integration.Origin, path, b
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
 	if err != nil {
-		return errors.New("Не удалось прочитать ответ HIS")
+		return integration.ErrUnavailable
 	}
 	if len(raw) > 4<<20 {
-		return errors.New("Ответ HIS превышает 4 MiB")
+		return integration.ErrProtocol
 	}
 	if response.StatusCode != http.StatusOK {
 		// Deliberately do not echo remote diagnostics: they can reflect credentials.
 		switch response.StatusCode {
 		case 401:
-			return errors.New("HIS отклонила ключ или сервисную сессию (401)")
+			if path == "/api/service-auth/token" {
+				return integration.ErrKeyRejected
+			}
+			return integration.ErrSessionRejected
 		case 403:
-			return errors.New("Сервисному аккаунту запрещён доступ (403)")
+			return integration.ErrAccessDenied
+		case 404:
+			return integration.ErrEndpoint
 		case 429:
-			return errors.New("HIS ограничила частоту запросов (429)")
+			return integration.ErrRateLimited
 		default:
-			return fmt.Errorf("HIS вернула HTTP %d", response.StatusCode)
+			if response.StatusCode >= 300 && response.StatusCode < 400 {
+				return integration.ErrRedirect
+			}
+			if response.StatusCode >= 500 {
+				return integration.ErrRemoteFailure
+			}
+			return integration.ErrProtocol
 		}
 	}
 	contentType := strings.ToLower(strings.TrimSpace(strings.Split(response.Header.Get("Content-Type"), ";")[0]))
 	if contentType != accept {
-		return errors.New("HIS вернула неожиданный Content-Type")
+		return integration.ErrProtocol
 	}
 	if err = json.Unmarshal(raw, target); err != nil {
-		return errors.New("HIS вернула некорректный JSON")
+		return integration.ErrProtocol
 	}
 	return nil
 }
@@ -139,7 +153,7 @@ func (c *Client) Probe(ctx context.Context, origin integration.Origin, bearer st
 		return err
 	}
 	if status.Status != "connected" || status.ID == "" || status.Role != "LIS" || status.Version != "5.0.0" {
-		return errors.New("HIS не подтвердила сервисное подключение FHIR R5")
+		return integration.ErrIncompatible
 	}
 	var metadata struct {
 		Type    string `json:"resourceType"`
@@ -149,7 +163,7 @@ func (c *Client) Probe(ctx context.Context, origin integration.Origin, bearer st
 		return err
 	}
 	if metadata.Type != "CapabilityStatement" || metadata.Version != "5.0.0" {
-		return errors.New("HIS не поддерживает согласованный FHIR R5 5.0.0")
+		return integration.ErrIncompatible
 	}
 	return nil
 }

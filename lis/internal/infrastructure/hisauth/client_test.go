@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -128,7 +130,7 @@ func TestTimeoutDoesNotReplayCredentials(t *testing.T) {
 	origin, _ := integration.ParseOrigin(server.URL)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	if _, err := client.Refresh(ctx, origin, "refresh-secret"); err == nil || strings.Contains(err.Error(), "refresh-secret") {
+	if _, err := client.Refresh(ctx, origin, "refresh-secret"); !errors.Is(err, integration.ErrTimeout) || strings.Contains(err.Error(), "refresh-secret") {
 		t.Fatalf("timeout: %v", err)
 	}
 	if calls.Load() != 1 {
@@ -163,10 +165,27 @@ func TestOpenMetadataDoesNotProveAuthentication(t *testing.T) {
 	defer server.Close()
 	client := trusted(t, server)
 	origin, _ := integration.ParseOrigin(server.URL)
-	if err := client.Probe(context.Background(), origin, "revoked-token"); err == nil {
+	if err := client.Probe(context.Background(), origin, "revoked-token"); !errors.Is(err, integration.ErrSessionRejected) {
 		t.Fatal("unauthenticated connection accepted")
 	}
 	if metadata.Load() != 0 {
 		t.Fatal("metadata used after authentication failed")
+	}
+}
+
+func TestTransportFailureReasonsAreSafe(t *testing.T) {
+	for _, test := range []struct {
+		cause error
+		want  integration.ConnectionError
+	}{
+		{&net.DNSError{Name: "private-key.invalid", Err: "remote-secret", IsNotFound: true}, integration.ErrDNS},
+		{context.DeadlineExceeded, integration.ErrTimeout},
+		{context.Canceled, integration.ErrCancelled},
+		{errors.New("private-key remote-secret"), integration.ErrUnavailable},
+	} {
+		err := safeTransportError(test.cause)
+		if !errors.Is(err, test.want) || strings.Contains(err.Error(), "private-key") || strings.Contains(err.Error(), "remote-secret") {
+			t.Fatalf("unsafe or incorrect transport classification: %v", err)
+		}
 	}
 }
