@@ -58,7 +58,7 @@ func (s *Service) SaveSettings(ctx context.Context, address, key string, newHIS 
 func (s *Service) SaveSettingsNamed(ctx context.Context, address, key, name string, newHIS bool, version int64) error {
 	name = strings.TrimSpace(name)
 	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 80 || strings.ContainsAny(name, "\x00\r\n") {
-		return fmt.Errorf("Название подключения должно быть не длиннее 80 символов")
+		return ErrInvalidName
 	}
 	return s.saveSettings(ctx, address, key, name, newHIS, version)
 }
@@ -68,10 +68,10 @@ func (s *Service) saveSettings(ctx context.Context, address, key, name string, n
 		return err
 	}
 	if key != "" && strings.TrimSpace(key) == "" {
-		return fmt.Errorf("Введите ключ доступа")
+		return ErrKeyRequired
 	}
 	if len(key) > 8192 {
-		return fmt.Errorf("API key превышает допустимую длину")
+		return ErrKeyTooLong
 	}
 	return s.repo.WithLock(ctx, func(session Session) error {
 		c, err := session.Current(ctx)
@@ -88,7 +88,7 @@ func (s *Service) saveSettings(ctx context.Context, address, key, name string, n
 		}
 		if fresh {
 			if strings.TrimSpace(key) == "" {
-				return fmt.Errorf("Для нового подключения нужен API key")
+				return ErrKeyRequired
 			}
 			c = &Connection{ID: newID(), EndpointID: newID(), Version: nextVersion}
 		} else if c.Origin == origin.String() && key == "" {
@@ -117,7 +117,7 @@ func (s *Service) saveSettings(ctx context.Context, address, key, name string, n
 			}
 		}
 		if len(c.Key) == 0 {
-			return fmt.Errorf("Введите API key")
+			return ErrKeyRequired
 		}
 		clearTokens(c)
 		return session.Save(ctx, c, fresh)
@@ -127,7 +127,7 @@ func (s *Service) saveSettings(ctx context.Context, address, key, name string, n
 func (s *Service) saveTokens(ctx context.Context, session Session, c *Connection, t Tokens) error {
 	now := s.now()
 	if t.Access == "" || t.Refresh == "" || !t.AccessExpires.After(now.Add(30*time.Second)) || !t.RefreshExpires.After(now) {
-		return fmt.Errorf("HIS вернула некорректную пару токенов")
+		return ErrInvalidSession
 	}
 	var err error
 	c.Access, err = s.cipher.Seal(t.Access, scope(c, "access"))
@@ -163,7 +163,7 @@ func (s *Service) Connect(ctx context.Context, version int64) error {
 		}
 		key, err := s.cipher.Open(c.Key, scope(c, "key"))
 		if err != nil {
-			return err
+			return ErrSavedCredentials
 		}
 		clearTokens(c)
 		if err = session.Save(ctx, c, false); err != nil {
